@@ -81,12 +81,7 @@
           "width": 0.15
         }
       ],
-      "drc_exclusions": [
-        [
-          "solder_mask_bridge|118708807|72266628|2316f74f-aa3d-49c5-b7fb-0c24fdfc20e5|041eee26-3271-439f-9b9d-627e06882334",
-          ""
-        ]
-      ],
+      "drc_exclusions": [],
       "meta": {
         "version": 2
       },
@@ -694,7 +689,7 @@
         "uuid": "4eb7ff30-5b75-4e83-8e37-4e6cd7a9e830"
       }
     ],
-    "used_designators": "#PWR7-10,#PWR38,#PWR41,#PWR45,#PWR48,#PWR50,#PWR53,J6-7",
+    "used_designators": "#PWR7-10,#PWR38,#PWR41,#PWR45,#PWR48,#PWR50,#PWR53,#PWR67-68,D3-4,J6-7,R17-18",
     "variants": []
   },
   "sheets": [
