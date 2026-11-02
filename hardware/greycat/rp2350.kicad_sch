@@ -7767,7 +7767,7 @@
 			)
 		)
 	)
-	(global_label "OLED_SDA"
+	(global_label "GPIO3"
 		(shape input)
 		(at 162.56 69.85 0)
 		(fields_autoplaced yes)
@@ -7779,7 +7779,7 @@
 		)
 		(uuid "08dea9d2-7c13-4276-9771-782662e1745c")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 174.8585 69.85 0)
+			(at 171.23 69.85 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8031,7 +8031,7 @@
 			)
 		)
 	)
-	(global_label "OLED_RST"
+	(global_label "GPIO6"
 		(shape input)
 		(at 162.56 77.47 0)
 		(fields_autoplaced yes)
@@ -8043,7 +8043,7 @@
 		)
 		(uuid "8c569198-398c-425d-8c7f-a89020a29a4d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 174.7375 77.47 0)
+			(at 171.23 77.47 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8055,7 +8055,7 @@
 			)
 		)
 	)
-	(global_label "OLED_CS"
+	(global_label "GPIO5"
 		(shape input)
 		(at 162.56 74.93 0)
 		(fields_autoplaced yes)
@@ -8067,7 +8067,7 @@
 		)
 		(uuid "8c9e1760-7e5d-4f8b-ba91-d04bfa74a278")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 173.7699 74.93 0)
+			(at 171.23 74.93 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8079,7 +8079,7 @@
 			)
 		)
 	)
-	(global_label "OLED_DC"
+	(global_label "GPIO4"
 		(shape input)
 		(at 162.56 72.39 0)
 		(fields_autoplaced yes)
@@ -8091,7 +8091,7 @@
 		)
 		(uuid "954315e8-1957-4135-a144-fa63ee53ad55")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 173.8304 72.39 0)
+			(at 171.23 72.39 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8439,7 +8439,7 @@
 			)
 		)
 	)
-	(global_label "OLED_SCL"
+	(global_label "GPIO2"
 		(shape input)
 		(at 162.56 67.31 0)
 		(fields_autoplaced yes)
@@ -8451,7 +8451,7 @@
 		)
 		(uuid "fbcf38e2-0e07-431f-b765-c306cc1abd3b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 174.798 67.31 0)
+			(at 171.23 67.31 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

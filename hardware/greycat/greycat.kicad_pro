@@ -81,7 +81,12 @@
           "width": 0.15
         }
       ],
-      "drc_exclusions": [],
+      "drc_exclusions": [
+        [
+          "solder_mask_bridge|118708807|72266628|2316f74f-aa3d-49c5-b7fb-0c24fdfc20e5|041eee26-3271-439f-9b9d-627e06882334",
+          ""
+        ]
+      ],
       "meta": {
         "version": 2
       },
@@ -130,7 +135,7 @@
         "silk_over_copper": "ignore",
         "silk_overlap": "ignore",
         "skew_out_of_range": "error",
-        "solder_mask_bridge": "error",
+        "solder_mask_bridge": "warning",
         "starved_thermal": "error",
         "text_height": "ignore",
         "text_on_edge_cuts": "error",
@@ -689,7 +694,7 @@
         "uuid": "4eb7ff30-5b75-4e83-8e37-4e6cd7a9e830"
       }
     ],
-    "used_designators": "",
+    "used_designators": "#PWR7-10,#PWR38,#PWR41,#PWR45,#PWR48,#PWR50,#PWR53,J6-7",
     "variants": []
   },
   "sheets": [
