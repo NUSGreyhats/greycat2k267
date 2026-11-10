@@ -15393,7 +15393,7 @@
 			)
 		)
 	)
-	(global_label "GPIO26"
+	(global_label "GPIO21"
 		(shape input)
 		(at 107.95 55.88 0)
 		(fields_autoplaced yes)
