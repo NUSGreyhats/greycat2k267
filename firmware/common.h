@@ -1,0 +1,48 @@
+#pragma once
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include "pico/stdlib.h"
+#include "hardware/uart.h"
+#include "hardware/spi.h"
+#include "hardware/pwm.h"
+#define VERSION "GreyCat AYCEP 2.0"
+#define LED_A 29
+#define LED_B 1
+#define BUTTON_A 19
+#define BUTTON_B 20
+#define BUTTON_MODE 21
+#define BUZZER 25
+static inline void board_init(void)
+{
+    // Optional PSRAM shares the target XIP bus. Keep its separate CS inactive.
+    gpio_init(0);
+    gpio_put(0, 1);
+    gpio_set_dir(0, GPIO_OUT);
+    gpio_init(LED_A);
+    gpio_set_dir(LED_A, GPIO_OUT);
+    gpio_init(LED_B);
+    gpio_set_dir(LED_B, GPIO_OUT);
+    // Buttons connect to ground when pressed; the pull-up makes idle read HIGH.
+    const uint buttons[] = {BUTTON_A, BUTTON_B, BUTTON_MODE};
+    for (uint i = 0; i < 3; ++i)
+    {
+        gpio_init(buttons[i]);
+        gpio_set_dir(buttons[i], GPIO_IN);
+        gpio_pull_up(buttons[i]);
+    }
+    // Buzzer remains high impedance: fitted buzzer/driver type has not been verified.
+    // USB is the facilitator console. UART1 is the physical participant signal.
+    stdio_init_all();
+    uart_init(uart1, 115200);
+    gpio_set_function(4, GPIO_FUNC_UART);
+    gpio_set_function(5, GPIO_FUNC_UART);
+    uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
+    uart_set_hw_flow(uart1, false, false);
+}
+static inline void leds(bool a, bool b)
+{
+    gpio_put(LED_A, a);
+    gpio_put(LED_B, b);
+}

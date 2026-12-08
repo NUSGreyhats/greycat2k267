@@ -1,0 +1,15 @@
+# Local toolchains and generated builds
+.tools/
+firmware/build/
+firmware/*.log
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local acquisitions and temporary files
+firmware/captures/
+~$*.pptx
+*.tmp

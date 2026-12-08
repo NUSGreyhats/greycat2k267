@@ -1,0 +1,34 @@
+{
+  "status": "compiled_and_file_verified; not_hardware_tested",
+  "sdk_version": "2.3.1",
+  "sdk_commit": "079c6f39023649b154152db30f1d781e884879bc",
+  "tinyusb_commit": "86ad6e56c1700e85f1c5678607a762cfe3aa2f47",
+  "compiler": "Arduino-Pico pqt-gcc 5.0.0-9576866, Arm GCC 16.1.0",
+  "picotool": "2.3.1",
+  "files": {
+    "greycat-target.uf2": {
+      "sha256": "1b84d6463215cb520aef9df03fdb7341210b8ae563e676f8f09dd24b790283f2",
+      "bytes": 73216,
+      "application_bytes": 36252
+    },
+    "greycat-reader.uf2": {
+      "sha256": "79ab764a21c130d31a647d9e23581a175f8f896f3cd892146e79943ff2103f9c",
+      "bytes": 66560,
+      "application_bytes": 33024
+    }
+  },
+  "source_sha256": {
+    "CMakeLists.txt": "2c4951fa3cf3158c7f9eb560abb2b975b29ce7c333887e3baf835cbd95caa61a",
+    "boards/greycat.h": "c80d723504e558eca7a6fc5c8f8a0ba8368c4753ed08d2d1f8eb9cce31390b03",
+    "common.h": "a59d7cd716a606f2bce924aaa9ee30120143778fa142b1f4d817dc58ea90e095",
+    "target.c": "57235bef653f2c76f9327a1ff27c4718b30ac6318a8fd23c3fcc84fbccfc7859",
+    "reader.c": "7b6678ef1c51278d9449ec7584937b54860cdf619987c0650ec7bf6ca67851a3",
+    "uart_tests.c": "a0e4363f414e50e4a247c1b5abd0419619ab82807072dce6370ef5578e0a470c",
+    "uart_tests.h": "5d8e20052c1d6265ffc6497ee76b3f9e8dc9b9e5ae8e67795c71eab24134a079",
+    "clock_diagnostics.c": "dffa0b93ee6424f9a45b9d26ac1f4835f631baa9072c2e915c9c8e05586da902",
+    "clock_diagnostics.h": "41e410953aff69e92150b243dfa8d00fd241edd71f931ec2c9635c787c2ac311",
+    "host/greycat.py": "1ee7fac05a70a7fbe5a9d7a6151c5bfd8ea81fac6eb5e2efe0f5ac39c0c96520"
+  },
+  "training_record_flash_offset": 31328,
+  "training_record_flash_offset_hex": "0x7a60"
+}

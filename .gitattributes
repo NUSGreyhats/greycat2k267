@@ -12,3 +12,7 @@
 # Explicitly handle common project items
 *.png        binary
 *.pdf        binary
+
+# Workshop firmware images and slides
+*.uf2        binary
+*.pptx       binary

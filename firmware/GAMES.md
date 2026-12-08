@@ -1,0 +1,52 @@
+# Badge games
+
+Use the TARGET firmware. Hold the badge with its component/button side facing you and the USB connector at the top. Looking from the cat-face side reverses left and right.
+
+Top button is MODE. Bottom-left is A. Bottom-right is B.
+
+## Choose a mode
+
+Press MODE and count the eye blinks. The count tells you the mode you have just entered.
+
+- 1 blink: LED pet.
+- 2 blinks: UART lab.
+- 3 blinks: Reaction game.
+- 4 blinks: Memory game.
+
+The order loops. After reset, the target starts directly in UART lab test 1 without a mode announcement. Pressing MODE from there enters Reaction and gives 3 blinks.
+
+The steady eye indication inside UART lab is separate: test 1 both off, test 2 left on, test 3 right on. A repeats the message; B changes test.
+
+## Read instructions and scores
+
+Connect TARGET by a USB data cable. Select its COM port in PuTTY, Arduino Serial Monitor, or another serial terminal. Use 115200, 8N1 and no flow control as the usual terminal setup. No reader badge or UART wires are needed for this console.
+
+This is native USB CDC. TARGET ignores the terminal's baud, data-bit, parity and stop-bit requests: the USB controller, TinyUSB and Windows handle the USB packets and timing. The correct COM port still matters. This differs from READER, which deliberately applies its USB serial settings to its physical UART pins for the challenges.
+
+A controls banner appears when the terminal opens with DTR asserted. If your terminal does not show it, send `help` followed by Enter. Select a newline/CR line ending in Arduino Serial Monitor. Changing mode also prints the controls. Scores and game messages appear here.
+
+## LED pet
+
+The cat does a little left/right wink every 4 seconds. Hold A to keep the left eye lit, or B to keep the right eye lit. There is no score.
+
+## Reaction game
+
+1. Enter the mode with 3 blinks.
+2. Press and release A. Both eyes turn off.
+3. Wait. After a random 1.5 to just under 4 seconds, both eyes light up.
+4. Press B as quickly as you can.
+5. Read your reaction time and best time in milliseconds in the target USB console. Press A to retry.
+
+Pressing B before the eyes light up loses the round. Waiting over 10 seconds after the signal times out. Best time lasts until a hardware reset or power loss; it is not saved in flash. Timing includes the firmware's 25 ms button debounce, so this is a game rather than a calibrated reaction-time measurement.
+
+## Memory game
+
+1. Enter the mode with 4 blinks.
+2. Press and release A to start.
+3. Watch the eye sequence, then wait for it to finish.
+4. Repeat it: A for left, B for right. Release the button between presses.
+5. Each successful round repeats the sequence with one extra flash.
+
+A wrong button, or pressing both together, ends the game. The console prints how many rounds you completed. Press A to restart. Completing 32 rounds prints a perfect result. MODE leaves the game at any point.
+
+The buzzer is not driven by this firmware. These games use only the eyes and buttons.

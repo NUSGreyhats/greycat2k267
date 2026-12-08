@@ -1,0 +1,153 @@
+"""GreyCat workshop: USB UART bridge and verified read-only flash acquisition."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import time
+import zlib
+
+
+def line(port):
+    data = port.readline()
+    if not data.endswith(b"\n"):
+        raise RuntimeError("Reader timed out or returned an incomplete line. Check USB, reset and wiring.")
+    return data.decode("ascii").strip()
+
+
+def request(port, command):
+    port.write(command.encode("ascii") + b"\n")
+    port.flush()
+    return line(port)
+
+
+def configure_reader_uart(port, baud):
+    """Configure the reader's physical UART, independently of USB CDC."""
+    if not 300 <= baud <= 1000000:
+        raise ValueError("UART baud must be between 300 and 1000000")
+    response = request(port, f"UART {baud}")
+    if response != f"OK UART {baud} 8N1":
+        raise RuntimeError(f"UART configuration rejected: {response}")
+
+
+def acquire(port, offset, length):
+    first = request(port, f"READ {offset} {length}")
+    if first != f"BEGIN {offset:08X} {length}":
+        raise RuntimeError(f"Read rejected: {first}")
+    result = bytearray()
+    while len(result) < length:
+        row = line(port)
+        match = re.fullmatch(r"@([0-9A-F]{8}) ([0-9A-F]{2,64})", row)
+        if not match or int(match[1], 16) != offset + len(result):
+            raise RuntimeError(f"Missing, reordered or invalid data at byte {len(result)}: {row!r}")
+        data = bytes.fromhex(match[2])
+        if len(result) + len(data) > length:
+            raise RuntimeError("Reader sent more bytes than requested")
+        result.extend(data)
+    last = line(port)
+    expected = f"END {zlib.crc32(result):08X}"
+    if last != expected:
+        raise RuntimeError(f"CRC mismatch or incomplete acquisition: {last!r}, expected {expected}")
+    return bytes(result)
+
+
+def main():
+    import serial
+    from serial.tools import list_ports, miniterm
+
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--port", help="Reader USB serial port, e.g. COM7")
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("ports")
+    sub.add_parser("status")
+    uart_parser = sub.add_parser("uart")
+    uart_parser.add_argument("--baud", type=int, default=115200,
+                             help="Physical target UART baud, determined from its waveform")
+    dump = sub.add_parser("dump")
+    dump.add_argument("--offset", type=lambda s: int(s, 0), default=0)
+    dump.add_argument("--length", type=lambda s: int(s, 0), default=256 * 1024)
+    dump.add_argument("--out", type=Path, default=Path("capture"))
+    dump.add_argument("--target-held-reset", action="store_true", help="Confirm checked wiring, target powered at 3.3V, common ground and target RESET held")
+    args = p.parse_args()
+    if args.command == "ports":
+        for port in list_ports.comports():
+            print(port.device, port.description)
+        return
+    if not args.port:
+        p.error("--port is required")
+    if args.command == "dump":
+        if not args.target_held_reset:
+            p.error("Check target wiring/power and hold target RESET, then add --target-held-reset")
+        if not (0 <= args.offset < 16 * 1024 * 1024 and 0 < args.length <= 16 * 1024 * 1024 - args.offset):
+            p.error("Acquisition must fit within the 16MiB target flash")
+        args.out.mkdir(parents=True, exist_ok=True)
+        if any((args.out / n).exists() for n in ("read-1.bin", "read-2.bin", "manifest.json")):
+            p.error("Output contains a previous capture. Choose a new --out folder.")
+    with serial.Serial(args.port, 115200, timeout=15, write_timeout=15) as port:
+        time.sleep(0.3)
+        port.reset_input_buffer()
+        # Recover if the previous program left the reader in bridge mode or a partial line.
+        port.write(b"\x1d\n")
+        time.sleep(0.2)
+        port.reset_input_buffer()
+        identity = request(port, "STATUS")
+        if not identity.startswith("READER 1.0 "):
+            raise RuntimeError(f"This is not the expected reader: {identity}")
+        print(identity)
+        if args.command == "status":
+            return
+        if args.command == "uart":
+            # USB CDC line rate is independent of the reader's physical UART.
+            configure_reader_uart(port, args.baud)
+            print(request(port, "BRIDGE"))
+            print("Target console: type help then Enter. Ctrl+] exits to your laptop.")
+            terminal = miniterm.Miniterm(port, echo=True, eol="crlf")
+            terminal.exit_character = "\x1d"
+            terminal.start()
+            try:
+                terminal.join(True)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                terminal.stop()
+                port.write(b"\x1d")
+            return
+        try:
+            if request(port, "ARM") != "OK ARMED":
+                raise RuntimeError("Reader did not arm")
+            jedec = request(port, "ID")
+            if jedec != "ID EF4018":
+                raise RuntimeError(f"Expected W25Q128JV EF4018, got {jedec}. Do not erase; check wiring/reset/power.")
+            reads = []
+            for i in (1, 2):
+                print(f"Reading {args.length} bytes, pass {i}/2 ...", flush=True)
+                data = acquire(port, args.offset, args.length)
+                (args.out / f"read-{i}.bin").write_bytes(data)
+                reads.append(data)
+            match = reads[0] == reads[1]
+            manifest = {
+                "reader": identity, "jedec": jedec, "base_offset": args.offset,
+                "length": args.length, "two_reads_match": match,
+                "sha256": [hashlib.sha256(d).hexdigest() for d in reads],
+                "crc32": [f"{zlib.crc32(d):08X}" for d in reads],
+                "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            }
+            (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+            if not match:
+                raise RuntimeError("The two reads differ. Original reads saved; check contacts, power, reset and bus mode.")
+            print("PASS: byte counts and CRCs valid; both reads match.")
+            print("SHA-256:", manifest["sha256"][0])
+            print("Saved:", args.out.resolve())
+            print("Open read-1.bin in a hex editor and search ASCII GREYCAT_LAB_V1.")
+        finally:
+            port.write(b"RELEASE\n")
+            port.flush()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, OSError, ValueError, UnicodeError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(1)
