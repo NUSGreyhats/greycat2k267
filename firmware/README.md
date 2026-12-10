@@ -62,10 +62,12 @@ With power disconnected, prepare and check these connections:
 - TARGET U6 pin 1 CS# -> READER GP17, J7 pad 12.
 - TARGET U6 pin 6 CLK -> READER GP14, J7 pad 6.
 - TARGET U6 pin 5 DI/IO0 -> READER GP15 MOSI, J7 pad 8.
-- TARGET U6 pin 2 DO/IO1 -> READER GP16 MISO, J7 pad 10.
+- TARGET U6 pin 2 DO/IO1 -> READER GP12 MISO, labelled GP12 on J7.
 - TARGET U6 pin 4 GND -> READER GND, J7 pad 3 or 4.
 
 Each badge is powered by its own USB cable. Do not connect their 3.3 V rails together. Check that the target flash has 3.3 V from its own badge. Check U6 pin-1 orientation, continuity and adjacent-pin shorts before powering the setup. Secure and strain-relieve the wires.
+
+Pin correction, 10 December 2026: the earlier reader used GP16 for MISO, but GP16 is an SPI0 RX pin and cannot feed this SPI1 receiver. Reflash the corrected reader and move that one lead to GP12 (SPI1 RX). STATUS now reports READER 1.1 and MISO12. CLK GP14, MOSI GP15 and manually driven CS GP17 stay the same. The source now checks the SPI1 signal pin choices at compile time.
 
 Hold TARGET SW10 RESET throughout the flash read. READER must keep running. The reader starts with its four SPI harness pins as inputs; `ARM` enables SPI1 at 100 kHz, mode 0, and `RELEASE` returns those pins to inputs. Disconnect or power down before changing the harness. A clamped reset is the planned method, but actual bus release and repeatable reads still require verification on this board revision.
 

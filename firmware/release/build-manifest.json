@@ -12,9 +12,9 @@
       "application_bytes": 36252
     },
     "greycat-reader.uf2": {
-      "sha256": "79ab764a21c130d31a647d9e23581a175f8f896f3cd892146e79943ff2103f9c",
-      "bytes": 66560,
-      "application_bytes": 33024
+      "sha256": "91dad0d2b5ada6ec191379624f0987a5619f4c005e16f09f52b86a05016cbde2",
+      "bytes": 67072,
+      "application_bytes": 33040
     }
   },
   "source_sha256": {
@@ -22,7 +22,7 @@
     "boards/greycat.h": "c80d723504e558eca7a6fc5c8f8a0ba8368c4753ed08d2d1f8eb9cce31390b03",
     "common.h": "a59d7cd716a606f2bce924aaa9ee30120143778fa142b1f4d817dc58ea90e095",
     "target.c": "57235bef653f2c76f9327a1ff27c4718b30ac6318a8fd23c3fcc84fbccfc7859",
-    "reader.c": "7b6678ef1c51278d9449ec7584937b54860cdf619987c0650ec7bf6ca67851a3",
+    "reader.c": "660963f130177d42166c558566208210646d332879cdf310f5ad74141edcb79e",
     "uart_tests.c": "a0e4363f414e50e4a247c1b5abd0419619ab82807072dce6370ef5578e0a470c",
     "uart_tests.h": "5d8e20052c1d6265ffc6497ee76b3f9e8dc9b9e5ae8e67795c71eab24134a079",
     "clock_diagnostics.c": "dffa0b93ee6424f9a45b9d26ac1f4835f631baa9072c2e915c9c8e05586da902",

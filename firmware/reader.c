@@ -16,7 +16,16 @@
 #define FLASH_CS_PIN 17
 #define FLASH_CLOCK_PIN 14
 #define FLASH_MOSI_PIN 15
-#define FLASH_MISO_PIN 16
+#define FLASH_MISO_PIN 12
+// RP2350 datasheet Table 3: all three hardware SPI signals must use SPI1.
+// GP16 is SPI0 RX, so it cannot receive data clocked by our SPI1 peripheral.
+// CS is driven as an ordinary GPIO and does not need a hardware SPI CS pin.
+_Static_assert(FLASH_CLOCK_PIN % 16 == 10 || FLASH_CLOCK_PIN % 16 == 14,
+               "Flash clock must use an SPI1 SCK pin");
+_Static_assert(FLASH_MOSI_PIN % 16 == 11 || FLASH_MOSI_PIN % 16 == 15,
+               "Flash MOSI must use an SPI1 TX pin");
+_Static_assert(FLASH_MISO_PIN % 16 == 8 || FLASH_MISO_PIN % 16 == 12,
+               "Flash MISO must use an SPI1 RX pin, not SPI0 RX");
 // Fresh readers start in bridge mode. Ctrl+] opens facilitator commands.
 static bool uart_bridge_active = true, flash_interface_armed = false;
 static uint32_t uart_baud_rate = 115200;
@@ -181,8 +190,9 @@ static void handle_command(char *command_line)
                "<offset> <length> | BRIDGE\r\nARM only with target held RESET and checked "
                "3.3V wiring. No erase/write commands.\r\n");
     else if (!strcmp(command_name, "STATUS"))
-        printf("READER 1.0 SPI1 100000 MODE0 CS17 CLK14 MOSI15 MISO16 ARMED=%u UART1 TX4 RX5 %lu "
+        printf("READER 1.1 SPI1 100000 MODE0 CS%u CLK%u MOSI%u MISO%u ARMED=%u UART1 TX4 RX5 %lu "
                "%u%c%u AUTO=%u SUPPORTED=%u\r\n",
+               FLASH_CS_PIN, FLASH_CLOCK_PIN, FLASH_MOSI_PIN, FLASH_MISO_PIN,
                flash_interface_armed, (unsigned long)uart_baud_rate, uart_data_bits,
                uart_parity_letter, uart_stop_bits, follow_usb_settings,
                receiver_settings_supported);
