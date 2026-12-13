@@ -37,7 +37,8 @@ static inline void board_init(void)
         gpio_set_dir(buttons[i], GPIO_IN);
         gpio_pull_up(buttons[i]);
     }
-    // Buzzer remains high impedance: fitted buzzer/driver type has not been verified.
+    // Buzzer stays high impedance except while TARGET plays a sound
+    // (audio/audio.c). BZ1 is a passive magnetic buzzer driven straight from GP25.
     // USB is the facilitator console. UART1 is the physical participant signal.
     stdio_init_all();
     uart_init(uart1, 115200);

@@ -17,7 +17,8 @@ foreach(role target reader)
   pico_add_extra_outputs(greycat_${role})
 endforeach()
 target_sources(greycat_target PRIVATE uart_tests.c clock_diagnostics.c
-  oled/oled.c oled/display.c oled/menu.c)
-# Optional OLED support lives in oled/; the reader does not use it.
-target_include_directories(greycat_target PRIVATE ${CMAKE_CURRENT_LIST_DIR}/oled)
-target_link_libraries(greycat_target hardware_clocks hardware_i2c pico_multicore)
+  oled/oled.c oled/display.c oled/menu.c audio/audio.c)
+# Optional OLED support lives in oled/ and buzzer audio in audio/; the reader uses neither.
+target_include_directories(greycat_target PRIVATE ${CMAKE_CURRENT_LIST_DIR}/oled
+  ${CMAKE_CURRENT_LIST_DIR}/audio)
+target_link_libraries(greycat_target hardware_clocks hardware_i2c hardware_dma pico_multicore)

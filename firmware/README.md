@@ -33,7 +33,7 @@ The optional LED pet, reaction game and memory game remain available. In pet mod
 
 Menu mode (five blinks) is the MicroPython demo's menu ported to C: LED D3, LED D4, Pong, Rotate and Image. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. B leaves Image and the Pong result screen. MODE always leaves the menu.
 
-The buzzer is left undriven until its hardware is verified. A display is not required.
+The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. It meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
 
 ## Optional OLED
 
@@ -153,7 +153,7 @@ After the utility finishes, confirm READER `STATUS` reports `ARMED=0`, power dow
 - Make and photograph the flash harness and target reset clamp.
 - Confirm flash identity, power/reset sequence and two repeatable reads.
 - Measure extraction time and test recovery from a loose connection.
-- Verify the buzzer component before enabling sound.
+- Measure BZ1's coil resistance and consider a transistor driver for the buzzer on the next board revision. The firmware drives it directly from GP25 at full volume.
 - Produce the participant setup pack and replace slide placeholders using real observations.
 
 ## Bench equipment

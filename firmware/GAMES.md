@@ -28,7 +28,7 @@ A controls banner appears when the terminal opens with DTR asserted. If your ter
 
 ## LED pet
 
-The cat does a little left/right wink every 4 seconds. Hold A to keep the left eye lit, or B to keep the right eye lit. There is no score.
+The cat does a little left/right wink every 4 seconds. Hold A to keep the left eye lit, or B to keep the right eye lit. Press A and B together and the cat meows on the buzzer. There is no score.
 
 ## Reaction game
 
@@ -69,4 +69,4 @@ MODE leaves the menu at any point.
 
 With the optional OLED fitted, each mode also shows its state on screen: the eyes in LED pet, the test number in UART lab (never its settings), and the game state and scores in Reaction and Memory. The games work the same without it.
 
-The buzzer is not driven by this firmware. These games use only the eyes, buttons and the optional display.
+The badge meows once at power-on, and in LED pet mode when A and B are pressed together. The other games use only the eyes, buttons and the optional display.

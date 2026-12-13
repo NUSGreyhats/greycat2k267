@@ -6,6 +6,7 @@
 #include "oled.h"
 #include "display.h"
 #include "menu.h"
+#include "audio.h"
 
 /*
  * TARGET application. MODE cycles through five named application modes.
@@ -121,7 +122,7 @@ static void print_usb_controls(void)
            "  Top = MODE. Bottom-left = A. Bottom-right = B.\r\n"
            "  MODE: 1 blink LED pet; 2 UART lab; 3 Reaction; 4 Memory; 5 Menu.\r\n"
            "  UART lab: A repeats; B selects the next of 3 tests.\r\n"
-           "  LED pet: hold A/B to light the matching eye.\r\n"
+           "  LED pet: hold A/B to light the matching eye; press A+B together to meow.\r\n"
            "  Menu: A next item, B select (LED D3/D4, Pong, Rotate, Image).\r\n"
            "  Pong: hold A down / B up; hold A+B for the menu. B leaves Image.\r\n"
            "\r\nGames:\r\n"
@@ -178,7 +179,7 @@ static void handle_console_command(char *text)
     if (!strcmp(text, "help"))
     {
         print_message("help info hint unlock <word> mode reset\r\nMODE cycles: LED pet / UART lab "
-                      "/ reaction / memory / menu. USB: status clocks oled next repeat.\r\n");
+                      "/ reaction / memory / menu. USB: status clocks oled meow next repeat.\r\n");
         if (!reply_to_uart)
             print_usb_controls();
     }
@@ -186,6 +187,8 @@ static void handle_console_command(char *text)
         print_clock_diagnostics();
     else if (!reply_to_uart && !strcmp(text, "oled"))
         oled_print_diagnostics();
+    else if (!reply_to_uart && !strcmp(text, "meow"))
+        printf(audio_play_meow() ? "Meow!\r\n" : "Already meowing.\r\n");
     else if (!reply_to_uart && !strncmp(text, "oled ", 5))
     {
         oled_set_bus_speed((uint32_t)strtoul(text + 5, NULL, 10));
@@ -254,8 +257,11 @@ static void update_uart_lab(uint pressed_buttons, uint64_t now_us)
     return;
 }
 
-static void update_led_pet(uint held_buttons, uint64_t now_us)
+static void update_led_pet(uint pressed_buttons, uint held_buttons, uint64_t now_us)
 {
+    // Squeeze both paws: the second press while the other is held meows.
+    if ((held_buttons & 3) == 3 && (pressed_buttons & 3))
+        audio_play_meow();
     // A quiet, repeating wink gives the unconnected badge visible life.
     uint blink_phase_ms = (now_us / 1000) % 4000;
     set_eyes((held_buttons & 1) || blink_phase_ms < 100,
@@ -391,7 +397,7 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
         update_uart_lab(pressed_buttons, now_us);
         break;
     case MODE_LED_PET:
-        update_led_pet(held_buttons, now_us);
+        update_led_pet(pressed_buttons, held_buttons, now_us);
         break;
     case MODE_REACTION:
         update_reaction_game(pressed_buttons, now_us);
@@ -471,6 +477,9 @@ int main(void)
     // Starts the OLED worker on core 1; a missing display costs core 0 nothing.
     oled_init();
     display_init(time_us_64());
+    // Greet with one meow at power-on. Playback runs by DMA in the background,
+    // so the UART lab and buttons start normally while it plays.
+    audio_play_meow();
     sleep_ms(300);
     bool usb_was_connected = false;
     char command_lines[2][96] = {{0}};
@@ -539,6 +548,7 @@ int main(void)
         DisplayView view;
         fill_display_view(&view, now_us);
         display_update(&view, now_us);
+        audio_update();
         sleep_ms(1);
     }
 }
