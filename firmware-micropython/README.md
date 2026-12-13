@@ -65,6 +65,42 @@ The button and LED pins match `../firmware/common.h`.
 - The second core sends the framebuffer to the OLED in a continuous loop. If there's an I2C error, it prints an I2C scan and the main loop stops.
 - The screen is drawn in portrait (64x128) and rotated onto the 128x64 panel one pixel at a time.
 
+## Dumping another GreyCat's flash (`spi_dump.py`)
+
+`spi_dump.py` runs on the PC. It uses this MicroPython badge as a read-only SPI reader for the W25Q128JV flash (U6) on a second GreyCat. It was tested on 13 December 2026, and two full reads of the first 256 KiB matched byte for byte.
+
+Wiring (U6 pin -> reader GPIO, verified on the bench):
+
+| U6 pin | Signal | Reader GPIO |
+|---|---|---|
+| 1 | CS# | GP5 |
+| 2 | DO | GP4 |
+| 3 | WP# / IO2 | GP3 (driven high) |
+| 5 | DI / IO0 | GP6 |
+| 6 | CLK | **GP8** |
+| 7 | HOLD# / IO3 | **GP7** (driven high) |
+| 4 / 8 | GND / VCC | not driven; join the two boards' GND with a wire |
+
+1. Power the target GreyCat from its own USB cable and connect GND between the two boards.
+2. Hold the target in reset for the whole read. Either hold SW10, or tie RUN (SW10 pad 1) to GND. RUN has no other external connections on this PCB.
+3. Run the dump:
+
+```powershell
+python firmware-micropython/spi_dump.py COM8 0 0x40000 firmware-micropython/captures/dump-a.bin
+python firmware-micropython/spi_dump.py COM8 0 0x40000 firmware-micropython/captures/dump-b.bin
+certutil -hashfile firmware-micropython\captures\dump-a.bin SHA256
+certutil -hashfile firmware-micropython\captures\dump-b.bin SHA256
+```
+
+Only trust a dump if two full reads have the same SHA-256.
+
+Notes:
+- **Speed:** the default is 100 kHz, about 43 s per 256 KiB. At 250 kHz and 1 MHz the bench leads gave bit errors.
+- **Continuous-read mode:** after the target has run, its flash stays in quad continuous-read mode even when the RP2350 is reset. The script sends the exit sequence (IO0–IO3 high for 16 clocks) and a soft reset (66h/99h) before reading.
+- **Safety checks:** the script stops if the ID is not `EF4018` or if CS/CLK are toggling, which means the target isn't in reset. It never sends write-enable, program or erase commands.
+- **What the per-chunk check misses:** if the target briefly leaves reset, a whole block can read as all `FF` twice in a row and still pass. That's why you compare two full dumps.
+- **Rest of the badge:** running the script interrupts `main.py` on the reader badge. Press RESET afterwards to restart the OLED app.
+
 ## Known issues (not yet tested on the badge)
 
 - **No button pull-ups enabled.** The buttons are set up as `Pin.IN` without pull-ups, while the C firmware enables the chip's internal pull-ups. If the PCB has no pull-up resistors on these buttons, they will read randomly. Use `Pin.PULL_UP` if needed.
