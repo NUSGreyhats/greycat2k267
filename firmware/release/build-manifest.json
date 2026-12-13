@@ -1,34 +1,50 @@
 {
-  "status": "compiled_and_file_verified; not_hardware_tested",
+  "status": "compiled_and_file_verified; hardware_validation_incomplete",
   "sdk_version": "2.3.1",
   "sdk_commit": "079c6f39023649b154152db30f1d781e884879bc",
   "tinyusb_commit": "86ad6e56c1700e85f1c5678607a762cfe3aa2f47",
-  "compiler": "Arduino-Pico pqt-gcc 5.0.0-9576866, Arm GCC 16.1.0",
+  "compiler": "arm-none-eabi-gcc.exe (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)",
   "picotool": "2.3.1",
   "files": {
     "greycat-target.uf2": {
-      "sha256": "1b84d6463215cb520aef9df03fdb7341210b8ae563e676f8f09dd24b790283f2",
-      "bytes": 73216,
-      "application_bytes": 36252
+      "sha256": "e4bdea0eb29c50f8e2072ab2bf3a7fbcb29c8fbd8daaf37f369bdc7ff0114f2a",
+      "bytes": 266752,
+      "application_bytes": 133004
     },
     "greycat-reader.uf2": {
-      "sha256": "91dad0d2b5ada6ec191379624f0987a5619f4c005e16f09f52b86a05016cbde2",
-      "bytes": 67072,
-      "application_bytes": 33040
+      "sha256": "b0dd5bf13b4b5367a4af4c51919d7159bce5670af91ff667d23f556324d1561f",
+      "bytes": 70656,
+      "application_bytes": 34896
     }
   },
   "source_sha256": {
-    "CMakeLists.txt": "2c4951fa3cf3158c7f9eb560abb2b975b29ce7c333887e3baf835cbd95caa61a",
-    "boards/greycat.h": "c80d723504e558eca7a6fc5c8f8a0ba8368c4753ed08d2d1f8eb9cce31390b03",
-    "common.h": "a59d7cd716a606f2bce924aaa9ee30120143778fa142b1f4d817dc58ea90e095",
-    "target.c": "57235bef653f2c76f9327a1ff27c4718b30ac6318a8fd23c3fcc84fbccfc7859",
-    "reader.c": "660963f130177d42166c558566208210646d332879cdf310f5ad74141edcb79e",
-    "uart_tests.c": "a0e4363f414e50e4a247c1b5abd0419619ab82807072dce6370ef5578e0a470c",
-    "uart_tests.h": "5d8e20052c1d6265ffc6497ee76b3f9e8dc9b9e5ae8e67795c71eab24134a079",
-    "clock_diagnostics.c": "dffa0b93ee6424f9a45b9d26ac1f4835f631baa9072c2e915c9c8e05586da902",
-    "clock_diagnostics.h": "41e410953aff69e92150b243dfa8d00fd241edd71f931ec2c9635c787c2ac311",
-    "host/greycat.py": "1ee7fac05a70a7fbe5a9d7a6151c5bfd8ea81fac6eb5e2efe0f5ac39c0c96520"
+    "CMakeLists.txt": "1497de28c3b6d0adbb33f168651adbccaf799d5497194448734fc61635dbf855",
+    "boards/greycat.h": "283a83861209ddacc18624fc0f66a1ea7a22b10f9f707312f288ef31ac478e81",
+    "common.h": "61ca183cf8bb3bf9150b70b1aaecda797f3b36f39ef274aa4cf372fa1e0bb487",
+    "target.c": "b9449072c4127fe9624aa022298925abf318f7084f0a9a8517d641712a201125",
+    "reader.c": "3411960fff139c222c4d3409e6007844c3072b191d73b6dc3b58152617a7bfc8",
+    "uart_tests.c": "f840d45063ce925f984d1a9ffad957a72fa76abc65925fb4cc611b6a527f257c",
+    "uart_tests.h": "cb7039379ba3605ed8b72f9b8986d18c0018df6370777398578e7508fd0ce4f2",
+    "clock_diagnostics.c": "bec44b9c15e2564df7c33f2b8839eb01802c960c6319286b36541d60cfb1c55c",
+    "clock_diagnostics.h": "7706d3fb40c593e08ef2299eee394eff7e0a6550aba9bef9e23fac3349ba06df",
+    "oled/oled.c": "70532f3d8f45874bb981629bee73af027bf5cb0988ee0f4ac939787094a2a540",
+    "oled/oled.h": "d497da1f55db43b34bfcd70c14d92c2e81ca7489ff2a5c11905bdc8ef2d1b603",
+    "oled/display.c": "a1d4e4306d6469537de277844b7a98af4926a1b304aa4104c178debc76aa93e3",
+    "oled/display.h": "b958663e92951bf06a5c86e9d59f3ffd121b21aa74ba8eec348f5f559a852a98",
+    "oled/menu.c": "6ed4a493ed235a2b5adac4b80cc517c9f36b25e7974138ff4032ae442783d64b",
+    "oled/menu.h": "eba951f58b3b995664f9f054b6a310fdfcdcc36590e15bee8fd19f9652f671f5",
+    "oled/font8x8.h": "0eecd9c47a5dbde7679a26f5b1e71d5ef6171ac5b333fe91de9a478b74defeac",
+    "audio/audio.c": "1a15c299c92c1921511b093a53000a2b132565598fa051544a140592dde24e6e",
+    "audio/audio.h": "efe6f550863dc7160e617499324451aababfb1e5112eaceda51dedcafa15b83a",
+    "audio/meow_samples.h": "02fc7932ede58bee9def33e2dc5b26483b8f5a4ac2e60edab4a1dc567a53f0b7",
+    "audio/wav_to_samples.py": "9c4a12bc6033e344e219a8899b0cb9a017706d91e0e13db8bbac3fc0b553bb75",
+    "host/greycat.py": "da0438c16db0f88277eb5dab53d854f46b5685af349146a4dc78115554493a3c",
+    "audio/speech.c": "c4bc2c853eaadc0580a26cb997741a34e48ec5a49a94d3bb7a7ce7c9c3396d7c",
+    "audio/speech.h": "6d4572ab4c3ce949c43d4676cb1b1889ad65d3688ae97f6ec60f0fb09e01d049",
+    "audio/third_party/rsynth.h": "9368a13b44b50bbcfd5ec10e82bf0472fafecc74f6c07740abfa702d7bd3f726",
+    "reader_tools.c": "a461e6c891a2cf4cde8e0f741dc3d44eac958e233c0268b01ec8190c8f422aea",
+    "reader_tools.h": "d13aa0d3c0e0b919ccd3715a7009165b26c0c352024b1026b16d696d7440d2f4"
   },
-  "training_record_flash_offset": 31328,
-  "training_record_flash_offset_hex": "0x7a60"
+  "training_record_flash_offset": 83576,
+  "training_record_flash_offset_hex": "0x14678"
 }

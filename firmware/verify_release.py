@@ -3,8 +3,15 @@ from pathlib import Path
 import hashlib
 import json
 import struct
+import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parent
+cache = (ROOT/'build'/'CMakeCache.txt').read_text()
+assert 'READER_TOOLS_LOOPBACK_TEST' not in cache, 'Do not package a UART loopback test build'
+compiler = re.search(r'^CMAKE_C_COMPILER:(?:STRING|FILEPATH)=(.+)$', cache, re.MULTILINE)
+assert compiler, 'Compiler missing from CMake cache'
+compiler_version = subprocess.check_output([compiler[1], '--version']).decode().splitlines()[0]
 
 def unpack_uf2(path):
     raw = path.read_bytes()
@@ -33,11 +40,11 @@ def unpack_uf2(path):
     return memory
 
 manifest = {
-    "status": "compiled_and_file_verified; not_hardware_tested",
+    "status": "compiled_and_file_verified; hardware_validation_incomplete",
     "sdk_version": "2.3.1",
     "sdk_commit": "079c6f39023649b154152db30f1d781e884879bc",
     "tinyusb_commit": "86ad6e56c1700e85f1c5678607a762cfe3aa2f47",
-    "compiler": "Arduino-Pico pqt-gcc 5.0.0-9576866, Arm GCC 16.1.0",
+    "compiler": compiler_version,
     "picotool": "2.3.1",
     "files": {},
     "source_sha256": {},
@@ -60,6 +67,9 @@ for role in ('target','reader'):
         manifest['training_record_flash_offset_hex'] = hex(offset)
 for name in ('CMakeLists.txt','boards/greycat.h','common.h','target.c','reader.c','uart_tests.c','uart_tests.h','clock_diagnostics.c','clock_diagnostics.h','oled/oled.c','oled/oled.h','oled/display.c','oled/display.h','oled/menu.c','oled/menu.h','oled/font8x8.h','audio/audio.c','audio/audio.h','audio/meow_samples.h','audio/wav_to_samples.py','host/greycat.py'):
     manifest['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+for name in ('audio/speech.c', 'audio/speech.h', 'audio/third_party/rsynth.h',
+             'reader_tools.c', 'reader_tools.h'):
+    manifest['source_sha256'][name] = hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
 (ROOT/'release'/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print('PASS: both UF2 payloads match their compiled binaries; RP2350 packaging and embedded exercise data verified.')
 print('Training record offset:',manifest['training_record_flash_offset_hex'])

@@ -21,7 +21,14 @@ Optional third lead: READER GP4 TX -> TARGET GP5 RX, if participants will type c
 
 ## Prepare the images
 
-Flash the current greycat-target.uf2 and greycat-reader.uf2 from release/. Both images need updating for this version. TARGET boots into UART challenge 1. READER boots into bridge mode with automatic USB setting handling; no Python utility or BRIDGE command is required for participants.
+Flash the combined greycat-target.uf2 from release/ to both badges. Start TARGET
+normally for UART challenge 1. On the adapter badge, hold MODE+A+B during
+power-on/reset and release all three to start the bidirectional bridge. It follows
+PuTTY line settings automatically. You can also type `bridge` in the normal USB
+console. The optional standalone greycat-reader.uf2 always boots into bridge mode.
+Both images share the same reader tools. Ctrl+] or MODE leaves the bridge; on the
+combined image this restores the normal badge console and previous application.
+Use `reader` there for uppercase flash-reader commands; `EXIT` returns.
 
 Identify the READER COM port by connecting it first and noting the port, then power TARGET. The target's own USB port is for facilitator commands such as status and clocks.
 
@@ -59,7 +66,7 @@ Nominal bit times: 104.17 microseconds at 9600; 26.04 at 38400; 8.68 at 115200. 
 
 ## Reader diagnostics and flash access
 
-Ctrl+] leaves bridge mode and opens the reader command console. STATUS prints its current baud/framing, AUTO state and whether the requested settings are supported. ERRORS counts received parity/framing/break/overrun errors. AUTO followed by BRIDGE restores automatic PuTTY control after a manual override. Resetting READER also restores automatic bridge mode.
+Ctrl+] leaves bridge mode. On the combined badge, type `reader` in the normal console to open reader commands; the standalone image opens them directly. STATUS prints its current baud/framing, AUTO state and whether the requested settings are supported. ERRORS counts received parity/framing/break/overrun errors. AUTO followed by BRIDGE restores automatic PuTTY control after a manual override. Resetting READER also restores automatic bridge mode.
 
 UART <baud> remains a facilitator override for the older Python helper and sets 8N1 manually; it disables automatic USB setting following until AUTO or a reader reset. Participants do not need this command. HELP, ARM, ID, READ and RELEASE remain available for the separate flash exercise.
 
@@ -67,7 +74,7 @@ Baud-rate-triggered BOOTSEL reset is disabled so choosing 1200 baud does not une
 
 ## Validation before class
 
-This build is compiled and file-verified, not tested on physical badges. On the exact Windows/PuTTY setup, verify that changing baud, data bits, parity and stop bits reaches the reader, compare STATUS to PuTTY, and recover all three known messages. Repeat after closing/reopening PuTTY and after resetting each badge. Check the optional return wire only if teaching interactive commands.
+Host tests and file verification do not replace physical wiring validation. On the exact Windows/PuTTY setup, verify that changing baud, data bits, parity and stop bits reaches the reader, compare STATUS to PuTTY, and recover all three known messages. Repeat after closing/reopening PuTTY and after resetting each badge. Check the optional return wire only if teaching interactive commands.
 
 Flash-clock startup diagnostics are optional facilitator material. The UART lesson uses GP4 and does not require explaining the MCU's boot-ROM flash-clock transitions.
 

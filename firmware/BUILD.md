@@ -2,11 +2,17 @@
 
 The editable application code is `target.c`, `reader.c`, `uart_tests.c`, `uart_tests.h`, `common.h` and `boards/greycat.h`. The optional OLED support for TARGET is in `oled/` (`oled.c`, `display.c`, `menu.c`, their headers and `font8x8.h`); it links `hardware_i2c` and `pico_multicore` into the target only. The OLED worker runs on core 1; everything else stays on core 0. Buzzer audio is in `audio/` (`audio.c`, `audio.h`, the generated `meow_samples.h` and its generator `wav_to_samples.py`); it links `hardware_dma`. `host/greycat.py` is the acquisition/console utility. `CMakeLists.txt` defines both images.
 
+The experimental USB `say` command adds on-device formant synthesis in
+`audio/speech.c` and `audio/speech.h`, using the vendored engine in
+`audio/third_party/`. No recorded speech or host synthesizer is required. See
+`audio/README.md` for the host synthesis tests and `audio/third_party/README.md`
+for provenance and licensing.
+
 ## Dependencies
 
 - Raspberry Pi Pico SDK 2.3.1, commit `079c6f39023649b154152db30f1d781e884879bc`.
 - Its TinyUSB submodule, commit `86ad6e56c1700e85f1c5678607a762cfe3aa2f47`.
-- Arm GCC for Cortex-M33. This release used the installed Arduino-Pico `pqt-gcc` package 5.0.0-9576866, GCC 16.1.0.
+- Arm GCC for Cortex-M33. The actual compiler version is recorded in `release/build-manifest.json`; this combined build uses GNU Arm Embedded 10.3.1. `build.ps1` detects Arduino-Pico `pqt-gcc` by default, or accepts an explicit toolchain directory.
 - CMake and Ninja. This release used CMake 4.5.1 and Ninja 1.13.2.
 - Official Raspberry Pi picotool 2.3.1 for UF2 packaging and inspection.
 - Python 3 for release verification. pyserial 3.5 is needed only for USB console/acquisition, not for compilation.
@@ -37,7 +43,8 @@ To run the synthetic capture protocol checks:
 python -m unittest discover -s host -v
 ```
 
-These checks do not test the physical badges or establish external flash bus ownership during target reset. `README.md` lists the remaining bench checks.
+These synthetic checks do not establish external flash bus ownership during
+target reset. `README.md` lists the remaining bench checks.
 
 ## Files in the source package
 
@@ -45,4 +52,49 @@ The ZIP includes all authored application/host source, build scripts, instructio
 
 ## PuTTY UART settings
 
-The reader polls TinyUSB CDC line coding in its main loop and applies baud, data bits, N/E/O parity and one/two stop bits to UART1. It starts in bridge mode. Ctrl+] opens the facilitator console. PICO_ENABLE_USB_RESET_VIA_BAUD_RATE=0 prevents a student selecting 1200 baud from triggering BOOTSEL. The target table fixes each transmitter configuration independently, so PuTTY configures the receiver rather than changing the answer.
+In bridge mode, the shared reader module polls TinyUSB CDC line coding and
+applies baud, data bits, N/E/O parity and one/two stop bits to UART1. The combined
+badge enters it through the startup chord or `bridge`; the standalone reader
+starts there. Ctrl+] opens the normal badge console or standalone reader commands.
+PICO_ENABLE_USB_RESET_VIA_BAUD_RATE=0 prevents selecting 1200 baud from triggering
+BOOTSEL. UART lab keeps its own fixed challenge transmitter settings.
+
+## Combined reader implementation and tests
+
+`reader_tools.c` / `reader_tools.h` contain the UART IRQ queues, USB bridge,
+reader command parser, and incremental flash acquisition state machine. Both
+images link this module. The combined badge dispatches USB exclusively to the
+selected owner; the standalone reader is a small startup/command-mode wrapper.
+Core 1 continues OLED transfers, while core 0 handles the tools. USB FIFO calls
+briefly mask core-0 interrupts to exclude the SDK's TinyUSB background task.
+
+From the repository root, run the host hardware-model checks with GCC:
+
+```powershell
+gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/tests/test_reader_tools.c -o "$env:TEMP/test-reader-tools.exe"
+& "$env:TEMP/test-reader-tools.exe"
+python -m unittest discover -s firmware/host -v
+```
+
+The model covers boot-chord sampling, byte preservation, UART framing, queue
+backpressure/overruns, Ctrl+] and CRLF transitions, flash ranges/identity, CRC,
+USB stalls, read cancellation, and SPI release. It does not model electrical
+wiring or emulate the target's flash bus mode.
+
+An optional bench-only compile definition `READER_TOOLS_LOOPBACK_TEST` enables
+UART1's internal hardware loopback when bridging. It tests the actual UART FIFOs,
+interrupts and USB transport without a loopback wire; it does not verify external
+TX/RX pin wiring. Never distribute this test image. `verify_release.py` rejects
+CMake caches containing this definition and records the actual compiler version.
+
+Run the on-device loopback bench check on that test image with:
+
+```powershell
+python firmware/tests/bench_bridge.py --port COM19 --loopback-image
+```
+
+On 13 December 2026, the connected badge passed 55,064 bytes across 9600/8N1,
+38400/7E1, 115200/8O2 and 1000000/8N1, with zero UART errors or queue drops.
+The OLED reported zero failed frames and UART lab settings were restored after
+each bridge exit. This internal loopback result does not verify external wiring,
+physical button operation, or external flash extraction.

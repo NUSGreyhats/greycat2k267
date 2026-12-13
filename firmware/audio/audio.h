@@ -18,6 +18,16 @@
 // Start the meow. Returns false if a sound is already playing.
 bool audio_play_meow(void);
 
+typedef enum {
+    AUDIO_SPEECH_OK,
+    AUDIO_SPEECH_BUSY,
+    AUDIO_SPEECH_INVALID,
+    AUDIO_SPEECH_UNAVAILABLE
+} AudioSpeechResult;
+
+// Synthesizes a short English phrase on core 0 before starting DMA playback.
+AudioSpeechResult audio_say(const char *text);
+
 bool audio_is_playing(void);
 
 // Call once per main-loop pass: releases GP25 when playback has finished.

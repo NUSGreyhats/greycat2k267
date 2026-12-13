@@ -7,6 +7,7 @@
 #include "display.h"
 #include "menu.h"
 #include "audio.h"
+#include "reader_tools.h"
 
 /*
  * TARGET application. MODE cycles through five named application modes.
@@ -101,6 +102,7 @@ static void print_usb_status(void)
     const char *names[] = {"LED pet", "UART lab", "Reaction", "Memory", "Menu"};
     printf("Application: %s\r\n", names[current_mode]);
     printf("OLED: %s\r\n", oled_present() ? "found" : "not found");
+    printf("Audio: %s\r\n", audio_is_playing() ? "playing" : "idle");
     if (current_mode == MODE_UART_LAB)
     {
         const UartTest *test = uart_test_current();
@@ -136,12 +138,13 @@ static void print_usb_controls(void)
 
 static void print_startup_message(void)
 {
-    printf("\r\n" VERSION " TARGET\r\n"
-           "USB serial console: help, status, clocks, next, repeat.\r\n"
-           "This is native USB CDC. Its baud/framing settings are ignored.\r\n"
-           "The READER uses its USB settings to configure its physical UART.\r\n");
+    printf("\r\n=== " VERSION " | BADGE + READER ===\r\n");
     print_usb_status();
-    print_usb_controls();
+    printf("\r\nTry: meow | say hello | mode | status | help\r\n"
+           "Tools: bridge = USB <-> UART (GP4 TX / GP5 RX); reader = flash tools.\r\n"
+           "Hold MODE+A+B at startup for UART adapter. Ctrl-] or MODE leaves tools.\r\n"
+           "USB baud/framing controls the UART only in bridge mode.\r\n"
+           "Type help for buttons and commands; press Enter to send.\r\n");
 }
 
 static void select_next_mode(void)
@@ -176,10 +179,22 @@ static void select_next_mode(void)
 // Commands are collected separately for USB and UART, then dispatched here.
 static void handle_console_command(char *text)
 {
-    if (!strcmp(text, "help"))
+    if (!reply_to_uart && (!strcmp(text, "bridge") || !strcmp(text, "reader")))
+    {
+        game_state = GAME_IDLE;
+        reaction_note = memory_note = NOTE_NONE;
+        bool bridge = !strcmp(text, "bridge");
+        reader_tools_enter(bridge ? READER_BRIDGE : READER_COMMAND);
+        printf(bridge ? "OK BRIDGE; Ctrl-] or MODE exits\r\n" : "OK READER\r\n");
+        stdio_flush();
+    }
+    else if (!strcmp(text, "help"))
     {
         print_message("help info hint unlock <word> mode reset\r\nMODE cycles: LED pet / UART lab "
-                      "/ reaction / memory / menu. USB: status clocks oled meow next repeat.\r\n");
+                      "/ reaction / memory / menu. USB: status clocks oled meow say [text] next repeat bridge reader.\r\n"
+                      "bridge: USB <-> UART on GP4 TX / GP5 RX; Ctrl-] or MODE exits.\r\n"
+                      "reader: external flash tools; HELP lists commands; EXIT or MODE returns.\r\n"
+                      "Hold MODE+A+B at startup to boot directly into UART bridge.\r\n");
         if (!reply_to_uart)
             print_usb_controls();
     }
@@ -188,7 +203,23 @@ static void handle_console_command(char *text)
     else if (!reply_to_uart && !strcmp(text, "oled"))
         oled_print_diagnostics();
     else if (!reply_to_uart && !strcmp(text, "meow"))
-        printf(audio_play_meow() ? "Meow!\r\n" : "Already meowing.\r\n");
+        printf(audio_play_meow() ? "Meow!\r\n" : "Audio busy or unavailable.\r\n");
+    else if (!reply_to_uart && (!strcmp(text, "say") || !strncmp(text, "say ", 4)))
+    {
+        const char *phrase = text[3] ? text + 4 : "Hello. I am Grey Cat.";
+        uint64_t started = time_us_64();
+        AudioSpeechResult result = audio_say(phrase);
+        if (result == AUDIO_SPEECH_OK)
+            printf("Speaking: %s (rendered in %lu ms)\r\n", phrase,
+                   (unsigned long)((time_us_64() - started) / 1000));
+        else if (result == AUDIO_SPEECH_BUSY)
+            printf("Audio busy.\r\n");
+        else if (result == AUDIO_SPEECH_UNAVAILABLE)
+            printf("Audio unavailable.\r\n");
+        else
+            printf("Use a short English phrase: letters, spaces, . , ! ? ' -; "
+                   "max 80 characters and 4 seconds of speech.\r\n");
+    }
     else if (!reply_to_uart && !strncmp(text, "oled ", 5))
     {
         oled_set_bus_speed((uint32_t)strtoul(text + 5, NULL, 10));
@@ -469,86 +500,159 @@ static void fill_display_view(DisplayView *view, uint64_t now_us)
     }
 }
 
-// Poll USB, physical UART and debounced buttons from a single main loop.
+// Tools suspend application input and UART generation, while the OLED worker
+// and DMA audio completion checks continue normally.
+static void restore_badge_uart(void)
+{
+    reader_tools_leave();
+    uart_init(uart1, 115200);
+    gpio_set_function(4, GPIO_FUNC_UART);
+    gpio_set_function(5, GPIO_FUNC_UART);
+    uart_set_hw_flow(uart1, false, false);
+    uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
+    if (current_mode == MODE_UART_LAB)
+        uart_test_select(uart_test_current_index());
+    printf("OK CONSOLE\r\n");
+}
+
 int main(void)
 {
     board_init();
-    uart_test_select(0);
-    // Starts the OLED worker on core 1; a missing display costs core 0 nothing.
+    reader_tools_init();
+    bool boot_bridge = reader_tools_boot_bridge();
+    bool wait_button_release = boot_bridge;
     oled_init();
-    display_init(time_us_64());
-    // Greet with one meow at power-on. Playback runs by DMA in the background,
-    // so the UART lab and buttons start normally while it plays.
-    audio_play_meow();
-    sleep_ms(300);
+    if (boot_bridge)
+        reader_tools_enter(READER_BRIDGE);
+    else
+    {
+        uart_test_select(0);
+        display_init(time_us_64());
+        audio_play_meow();
+        sleep_ms(300);
+    }
     bool usb_was_connected = false;
     char command_lines[2][96] = {{0}};
     uint command_lengths[2] = {0};
     bool command_overflow[2] = {0};
     uint stable_buttons = 0, previous_raw_buttons = 0;
-    uint64_t last_button_change_us = 0;
+    uint64_t last_button_change_us = 0, next_tool_display_us = 0;
     while (true)
     {
-        // Print when a terminal opens, rather than losing the banner at boot.
+        ReaderStatus tools = reader_tools_status();
         bool usb_is_connected = stdio_usb_connected();
-        if (usb_is_connected && !usb_was_connected)
+        if (usb_is_connected && !usb_was_connected && tools.state == READER_OFF)
             print_startup_message();
         usb_was_connected = usb_is_connected;
-        for (uint channel = 0; channel < 2; channel++)
-        {
-            int received_character =
-                channel ? (uart_is_readable(uart1) ? uart_getc(uart1) : -1) : getchar_timeout_us(0);
-            if (received_character < 0)
-                continue;
-            if (received_character == '\r' || received_character == '\n')
-            {
-                if (command_overflow[channel])
-                    print_message("Command too long.\r\n");
-                else if (command_lengths[channel])
-                {
-                    command_lines[channel][command_lengths[channel]] = 0;
-                    reply_to_uart = (channel == 1);
-                    handle_console_command(command_lines[channel]);
-                    reply_to_uart = false;
-                }
-                command_lengths[channel] = 0;
-                command_overflow[channel] = false;
-            }
-            else if (received_character == 8 || received_character == 127)
-            {
-                if (command_lengths[channel])
-                    command_lengths[channel]--;
-            }
-            else if (received_character >= 32 && received_character < 127)
-            {
-                if (command_lengths[channel] < 95)
-                    command_lines[channel][command_lengths[channel]++] = received_character;
-                else
-                    command_overflow[channel] = true;
-            }
-        }
         uint64_t now_us = time_us_64();
-        uint raw_buttons =
-            (!gpio_get(BUTTON_A)) | ((!gpio_get(BUTTON_B)) << 1) | ((!gpio_get(BUTTON_MODE)) << 2);
+        uint raw_buttons = (!gpio_get(BUTTON_A)) | ((!gpio_get(BUTTON_B)) << 1) |
+                           ((!gpio_get(BUTTON_MODE)) << 2);
         if (raw_buttons != previous_raw_buttons)
         {
             previous_raw_buttons = raw_buttons;
             last_button_change_us = now_us;
         }
-        // Accept a transition only after it remains stable for 25 ms.
-        // A held button produces one press event, not a new event each loop.
         uint pressed_buttons = 0;
-        if (raw_buttons != stable_buttons && now_us - last_button_change_us >= DEBOUNCE_US)
+        if (wait_button_release)
+        {
+            if (!raw_buttons && now_us - last_button_change_us >= DEBOUNCE_US)
+            {
+                wait_button_release = false;
+                stable_buttons = 0;
+            }
+        }
+        else if (raw_buttons != stable_buttons && now_us - last_button_change_us >= DEBOUNCE_US)
         {
             pressed_buttons = raw_buttons & ~stable_buttons;
             stable_buttons = raw_buttons;
         }
-        update_current_mode(pressed_buttons, stable_buttons, now_us);
-        // Redraw only on change; core 1 keeps sending the latest picture.
-        DisplayView view;
-        fill_display_view(&view, now_us);
-        display_update(&view, now_us);
+        if (tools.state != READER_OFF)
+        {
+            bool exit = (pressed_buttons & BUTTON_MODE_MASK) != 0;
+            if (exit || reader_tools_poll())
+            {
+                restore_badge_uart();
+                memset(command_lengths, 0, sizeof command_lengths);
+                memset(command_overflow, 0, sizeof command_overflow);
+                next_tool_display_us = 0;
+            }
+        }
+        else
+        {
+            for (uint channel = 0; channel < 2; channel++)
+            {
+                int ch = channel ? (uart_is_readable(uart1) ? uart_getc(uart1) : -1) :
+                                   getchar_timeout_us(0);
+                if (ch < 0)
+                    continue;
+                if (ch == 0x1d && !channel)
+                {
+                    command_lengths[0] = 0;
+                    command_overflow[0] = false;
+                }
+                else if (ch == '\r' || ch == '\n')
+                {
+                    if (command_overflow[channel])
+                        print_message("Command too long.\r\n");
+                    else if (command_lengths[channel])
+                    {
+                        command_lines[channel][command_lengths[channel]] = 0;
+                        reply_to_uart = channel == 1;
+                        handle_console_command(command_lines[channel]);
+                        if (!channel)
+                            reader_tools_command_ending(ch);
+                        reply_to_uart = false;
+                    }
+                    command_lengths[channel] = 0;
+                    command_overflow[channel] = false;
+                }
+                else if (ch == 8 || ch == 127)
+                {
+                    if (command_lengths[channel])
+                        command_lengths[channel]--;
+                }
+                else if (ch >= 32 && ch < 127)
+                {
+                    if (command_lengths[channel] < 95)
+                        command_lines[channel][command_lengths[channel]++] = (char)ch;
+                    else
+                        command_overflow[channel] = true;
+                }
+                if (reader_tools_status().state != READER_OFF)
+                {
+                    memset(command_lengths, 0, sizeof command_lengths);
+                    memset(command_overflow, 0, sizeof command_overflow);
+                    next_tool_display_us = 0;
+                    break;
+                }
+            }
+            if (reader_tools_status().state == READER_OFF)
+                update_current_mode(pressed_buttons, stable_buttons, now_us);
+        }
+        tools = reader_tools_status();
+        if (tools.state == READER_OFF || now_us >= next_tool_display_us)
+        {
+            DisplayView view;
+            fill_display_view(&view, now_us);
+            view.tool_state = (uint8_t)tools.state;
+            view.tool_armed = tools.armed;
+            view.tool_reading = tools.reading;
+            view.tool_progress = tools.progress;
+            view.tool_supported = tools.supported;
+            view.tool_auto = tools.automatic;
+            view.tool_baud = tools.baud;
+            view.tool_bits = tools.data_bits;
+            view.tool_stops = tools.stop_bits;
+            view.tool_parity = tools.parity;
+            view.tool_errors = tools.receive_errors;
+            view.tool_overruns = tools.rx_overruns + tools.tx_overruns;
+            display_update(&view, now_us);
+            next_tool_display_us = now_us + 100000;
+        }
         audio_update();
-        sleep_ms(1);
+        if (tools.state == READER_OFF)
+            sleep_ms(1);
+        else
+            tight_loop_contents();
     }
 }

@@ -50,6 +50,10 @@ typedef struct
     uint8_t memory_position, memory_length, memory_score;
     uint32_t last_ms, best_ms; // reaction times; best_ms 0 = none yet
     uint32_t menu_revision;
+    uint8_t tool_state, tool_progress, tool_bits, tool_stops;
+    bool tool_armed, tool_reading, tool_supported, tool_auto;
+    char tool_parity;
+    uint32_t tool_baud, tool_errors, tool_overruns;
 } DisplayView;
 
 // Starts the boot splash ("Hello I'm GreyCat") for about 1.5 s.

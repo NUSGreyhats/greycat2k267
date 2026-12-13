@@ -70,3 +70,10 @@ MODE leaves the menu at any point.
 With the optional OLED fitted, each mode also shows its state on screen: the eyes in LED pet, the test number in UART lab (never its settings), and the game state and scores in Reaction and Memory. The games work the same without it.
 
 The badge meows once at power-on, and in LED pet mode when A and B are pressed together. The other games use only the eyes, buttons and the optional display.
+
+## Reader tools
+
+Normal power-on keeps the badge applications above. Hold MODE+A+B at startup
+for the UART adapter, or type `bridge` / `reader` in the USB console for UART or
+flash tools. MODE exits a tool without advancing the application cycle. UART lab
+and games pause during tool use; the OLED shows tool status. See `README.md`.

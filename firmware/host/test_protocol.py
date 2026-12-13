@@ -2,7 +2,7 @@
 import io
 import unittest
 import zlib
-from greycat import acquire, configure_reader_uart
+from greycat import acquire, configure_reader_uart, enter_reader_commands
 
 class FakePort:
     def __init__(self, response):
@@ -19,6 +19,25 @@ def response(data, base=0):
     return ("\r\n".join(lines)+"\r\n").encode()
 
 class ProtocolTest(unittest.TestCase):
+    def test_combined_reader_entry(self):
+        port = FakePort(b"OK CONSOLE\r\n\r\nOK READER\r\nREADER 1.1 SPI1 ARMED=0\r\n")
+        self.assertEqual(enter_reader_commands(port), "READER 1.1 SPI1 ARMED=0")
+        self.assertEqual(port.sent, b"\x1d\nreader\nSTATUS\n")
+    def test_legacy_reader_entry(self):
+        port = FakePort(b"OK COMMAND\r\nERR unknown; HELP\r\nREADER 1.0 SPI1 ARMED=0\r\n")
+        self.assertTrue(enter_reader_commands(port).startswith("READER 1.0 "))
+    def test_reader_entry_discards_binary_before_escape_ack(self):
+        port = FakePort(b"\x00\xfftailOK CONSOLE\r\nOK READER\r\nREADER 1.1 SPI1 ARMED=0\r\n")
+        self.assertTrue(enter_reader_commands(port).startswith("READER 1.1 "))
+    def test_reader_rejects_unexpected_identity(self):
+        with self.assertRaisesRegex(RuntimeError, "expected reader"):
+            enter_reader_commands(FakePort(b"OK READER\nNOT A READER\n"))
+    def test_reader_rejects_missing_selector(self):
+        with self.assertRaisesRegex(RuntimeError, "Cannot enter reader"):
+            enter_reader_commands(FakePort(b"Unknown command. Try help.\n"))
+    def test_cancelled_transfer_rejected(self):
+        with self.assertRaises(RuntimeError):
+            acquire(FakePort(b"BEGIN 00000000 32\nERR cancelled\n"), 0, 32)
     def test_reader_uart_baud_handshake(self):
         port = FakePort(b"OK UART 9600 8N1\r\n")
         configure_reader_uart(port, 9600)

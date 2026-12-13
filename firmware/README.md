@@ -1,22 +1,66 @@
 # GreyCat workshop firmware
 
-Updated 8 December 2026 for the RP2350 QFN-60 GreyCat design in the supplied repository. No OLED is required. TARGET drives an optional SSD1306 OLED (see "Optional OLED" below) and behaves the same without one.
+Updated 13 December 2026. The combined badge image includes the UART lab,
+optional SSD1306 OLED, games, recorded meow, experimental robotic speech,
+bidirectional USB-to-UART bridge, and read-only external flash tools.
 
 ## Status
 
-Both images compile and have been packaged and inspected as RP2350 Arm Secure UF2 files. Nine synthetic host protocol tests pass. The UART exercises and waveform-capture steps are in `UART_LAB.md`; software/storage concepts are in `FIRMWARE_EXPLAINED.md`. No physical badge has been flashed or tested by the assistant. Verify USB, buttons, LEDs, UART and external flash access on the two prototypes before distributing these images to participants.
+Both images build and are verified against their packaged RP2350 Arm Secure
+UF2 payloads. Fifteen synthetic host protocol tests, shared reader hardware-model
+tests, host speech tests, and on-device UART internal loopback tests pass.
+Physical UART wiring, startup-button behaviour,
+and external flash bus ownership still require bench checks on the two badges.
+The UART lesson is in `UART_LAB.md`; tool behaviour is described below.
 
-## Flash the two badges
+## Flash and select a role
 
-Label the badges TARGET and READER. Flashing replaces their current program. Save any existing program or data you want to keep first. These files do not provide a backup of the factory firmware.
+The same `release/greycat-target.uf2` can be flashed to both badges. Normal
+startup runs UART lab test 1, with OLED/games/audio available. On the badge used
+as the adapter, hold **MODE+A+B while powering on or resetting**, then release
+all three buttons. A stable 25 ms chord starts the bridge without a splash,
+startup meow, or USB banner. The selected role is not saved across resets.
 
-1. Disconnect all wires between the badges.
-2. On TARGET, hold SW9 USB_BOOT while plugging in a USB-C data cable. Turn on its power switch if needed. Release USB_BOOT when a bootloader drive appears. If it does not appear, keep USB_BOOT held while briefly pressing and releasing SW10 RESET.
-3. Copy `release/greycat-target.uf2` to that drive. Wait for the badge to restart. It should start in UART lab test 1, with both LEDs off and a repeated single-byte transmission on GP4. Press MODE until you see one blink to enter LED pet.
-4. Repeat the bootloader procedure on READER and copy `release/greycat-reader.uf2`.
-5. Keep the two labels attached. The reader normally leaves both LEDs off; its USB serial interface responds to `STATUS`.
+For flashing, disconnect the inter-badge wires, hold SW9 USB_BOOT while plugging
+in USB, and copy the UF2 to the bootloader drive. If needed, keep USB_BOOT held
+while pressing and releasing SW10 RESET. Wait for restart before reconnecting.
+`release/greycat-reader.uf2` remains available as a standalone reader that always
+starts in bridge mode; it uses the same bridge/flash implementation.
 
-If there is no bootloader drive, try a known data cable and confirm the USB_BOOT/reset buttons against the board markings. Do not infer a completed flash merely from a drive disappearing.
+## Combined reader tools
+
+From the normal USB console, type `bridge` or `reader` followed by Enter.
+
+- `bridge`: USB bytes go to **GP4 TX**, and bytes on **GP5 RX** return over USB.
+  There is no local echo or line-ending conversion. PuTTY line settings configure
+  the actual UART: 300?1,000,000 baud, 5?8 data bits, N/E/O parity, 1/2 stop bits.
+  Unsupported formats stop forwarding; the OLED/reader STATUS reports them.
+- Ctrl+] (byte 0x1D from USB) or MODE exits the bridge. Ctrl+] from UART passes
+  through to USB. A paired CRLF/LFCR ending the bridge command is consumed at
+  entry; subsequent raw bytes are preserved. Banners and games never enter the
+  bridge stream. A 2 KiB queue in each direction and UART interrupts decouple
+  USB/UART timing. Host-to-UART queue saturation applies USB backpressure;
+  unthrottled UART receive overflow and invalid-format drops are counted.
+- `reader`: enter the flash command console. Commands are uppercase: `HELP`,
+  `STATUS`, `ERRORS`, `AUTO`, `UART <baud>`, `ARM`, `RELEASE`, `ID`,
+  `READ <offset> <length>`, `BRIDGE`, and `EXIT`. `UART` selects manual 8N1;
+  `AUTO` restores following USB settings when bridge mode starts.
+- `EXIT` or MODE leaves flash tools and restores the previous badge application.
+  Its game state is reset on tool entry. The five existing MODE applications
+  are unchanged. UART lab transmissions and UART command parsing are suspended
+  while either tool owns the pins. Other applications restore UART to 115200/8N1;
+  UART lab restores its selected challenge settings.
+- SPI stays as inputs until `ARM`. `RELEASE`, exiting tools, entering the bridge,
+  or closing/disconnecting USB releases the SPI signals. Reads advance one
+  32-byte chunk at a time; MODE/disconnection aborts a read without a success
+  trailer. CS is high while waiting for USB output space. The OLED reports
+  configuration/errors or armed/read progress, never received payloads.
+
+For bidirectional UART, cross TX to RX in both directions and connect ground:
+**adapter GP4 TX ? target GP5 RX; target GP4 TX ? adapter GP5 RX; GND ? GND**.
+Power badges separately by USB; do not join their 3.3 V rails. Flash tools access
+another device's external flash through the harness below, not their own XIP
+flash. The other target must remain held in reset during extraction.
 
 ## Buttons, UART tests and games
 
@@ -33,7 +77,13 @@ The optional LED pet, reaction game and memory game remain available. In pet mod
 
 Menu mode (five blinks) is the MicroPython demo's menu ported to C: LED D3, LED D4, Pong, Rotate and Image. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. B leaves Image and the Pong result screen. MODE always leaves the menu.
 
-The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. It meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
+The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. In normal badge startup it meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
+
+Experimental robotic speech is available over USB: `say` speaks "Hello. I am Grey
+Cat." and `say hello there` synthesizes a short English phrase entirely on the
+badge. Use letters, spaces and basic punctuation, up to 80 characters and four
+seconds of speech. `status` reports audio activity. See `audio/README.md` for
+limits, synthesis details and source credits.
 
 ## Optional OLED
 
@@ -71,9 +121,9 @@ Facilitator commands on TARGET USB:
 
 ## First console check
 
-TARGET exposes a native USB CDC serial console for facilitator checks and game scores. Select TARGET's COM port in PuTTY or Arduino Serial Monitor; 115200/8N1 is a convenient terminal setting, but TARGET ignores USB line-coding settings. Windows and the badge handle USB packet framing and timing. The banner appears when a terminal asserts DTR; send `help` if it does not appear. READER behaves differently: it applies its USB line settings to physical UART1. The target's workshop UART boots at 9600/8N1 for test 1.
+TARGET exposes a native USB CDC serial console for facilitator checks and game scores. Select TARGET's COM port in PuTTY or Arduino Serial Monitor; 115200/8N1 is a convenient terminal setting, but TARGET ignores USB line-coding settings. Windows and the badge handle USB packet framing and timing. The banner appears when a terminal asserts DTR; send `help` if it does not appear. Bridge mode (including the standalone READER) applies USB line settings to physical UART1. The target's workshop UART boots at 9600/8N1 for test 1.
 
-Commands: `help`, `info`, `hint`, `unlock <word>`, `mode`, `reset`. USB additionally accepts `status`, `next` and `repeat`. End each command with Enter. `reset` resets the game state and reprints the USB controls; it does not reboot or erase the badge. Reaction best time remains until a hardware reset or power loss.
+Commands: `help`, `info`, `hint`, `unlock <word>`, `mode`, `reset`. USB additionally accepts `status`, `clocks`, `oled`, `meow`, `say [text]`, `next`, `repeat`, `bridge`, and `reader`. End each command with Enter. `reset` resets the game state and reprints the USB controls; it does not reboot or erase the badge. Reaction best time remains until a hardware reset or power loss.
 
 The exercise deliberately embeds a harmless training record in the target firmware. UART provides a hint. Participants read external flash, find `GREYCAT_LAB_V1`, recover the value after `unlock=`, then return to the UART console to use it. The target does not write or erase its flash at runtime. See `FACILITATOR.md` for the expected answer.
 
@@ -85,7 +135,7 @@ Power both badges separately by USB and connect only these signals with power di
 - TARGET J6 pad 12, GP5 RX <- READER J6 pad 10, GP4 TX.
 - TARGET J6 pad 3 or 4, GND -> READER J6 pad 3 or 4, GND.
 
-Leave the 3.3 V pins unconnected between the two USB-powered badges. Read pad numbers from the actual board; the bottom view is mirrored. Reader USB serial commands are uppercase. READER now starts in bridge mode and follows PuTTY serial settings automatically; set flow control to None. No BRIDGE command is needed after reset. For interactive target commands, include the optional reverse TX/RX wire. Ctrl+] returns the reader to command mode. The selected exercise repeats every two seconds. It does not print the baud rate on physical UART.
+Leave the 3.3 V pins unconnected between the two USB-powered badges. Read pad numbers from the actual board; the bottom view is mirrored. Reader USB serial commands are uppercase. READER now starts in bridge mode and follows PuTTY serial settings automatically; set flow control to None. No BRIDGE command is needed after reset. For interactive target commands, include the optional reverse TX/RX wire. Ctrl+] returns the combined badge to its normal console, or the standalone reader to its command console. The selected exercise repeats every two seconds. It does not print the baud rate on physical UART.
 
 For the workshop, students should use the READER USB port so they actually traverse the physical UART wires. TARGET USB powers it; its own USB console is a facilitator convenience.
 

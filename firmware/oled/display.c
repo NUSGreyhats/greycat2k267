@@ -9,6 +9,7 @@
 #include "oled.h"
 #include "menu.h"
 #include "display.h"
+#include "reader_tools.h"
 
 #define SPLASH_US 1500000u
 
@@ -177,7 +178,7 @@ void display_init(uint64_t now_us)
 
 void display_update(const DisplayView *view, uint64_t now_us)
 {
-    if (now_us < splash_until_us)
+    if (!view->tool_state && now_us < splash_until_us)
     {
         if (!splash_drawn)
         {
@@ -197,7 +198,31 @@ void display_update(const DisplayView *view, uint64_t now_us)
     last_portrait = oled_is_portrait();
 
     oled_clear();
-    if (view->unlocked)
+    if (view->tool_state)
+    {
+        char text[24];
+        title(view->tool_state == READER_BRIDGE ? "USB UART" : "Flash");
+        if (view->tool_state == READER_BRIDGE)
+        {
+            snprintf(text, sizeof text, "%lu", (unsigned long)view->tool_baud);
+            line(0, text);
+            snprintf(text, sizeof text, "%u%c%u %s", view->tool_bits,
+                     view->tool_parity, view->tool_stops, view->tool_auto ? "AUTO" : "MAN");
+            line(1, text);
+            snprintf(text, sizeof text, "E%lu O%lu", (unsigned long)view->tool_errors,
+                     (unsigned long)view->tool_overruns);
+            line(2, view->tool_supported ? text : "Bad fmt");
+        }
+        else
+        {
+            line(0, view->tool_armed ? "ARMED" : "Released");
+            snprintf(text, sizeof text, "Read %u%%", view->tool_progress);
+            line(1, view->tool_reading ? text : "USB cmds");
+            line(2, "TX idle");
+        }
+        line(3, "MODE:out");
+    }
+    else if (view->unlocked)
         draw_unlocked();
     else
         switch (view->mode)

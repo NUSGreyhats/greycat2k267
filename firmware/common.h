@@ -7,6 +7,7 @@
 #include "hardware/uart.h"
 #include "hardware/spi.h"
 #include "hardware/pwm.h"
+#include "pico/stdio_usb.h"
 #define VERSION "GreyCat AYCEP 2.0"
 #define LED_A 29
 #define LED_B 1
@@ -41,6 +42,8 @@ static inline void board_init(void)
     // (audio/audio.c). BZ1 is a passive magnetic buzzer driven straight from GP25.
     // USB is the facilitator console. UART1 is the physical participant signal.
     stdio_init_all();
+    // Console strings already use CRLF; raw bridge data bypasses stdio.
+    stdio_set_translate_crlf(&stdio_usb, false);
     uart_init(uart1, 115200);
     gpio_set_function(4, GPIO_FUNC_UART);
     gpio_set_function(5, GPIO_FUNC_UART);

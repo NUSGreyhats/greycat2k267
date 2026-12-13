@@ -16,7 +16,53 @@ Comparable buzzers have a coil of roughly 16 ohms. An RP2350 pin is specified fo
 
 `audio.c` sets GP25 to PWM at about 586 kHz with 8-bit duty: 150 MHz divided by 256. A DMA channel, paced at 11,025 Hz by a DMA timer, writes one sample per tick into the PWM compare register. Neither core does any work during playback, and core 1 keeps driving the OLED. The buzzer's slow mechanics smooth the PWM into sound. When the clip ends, the main loop calls `audio_update()`, which returns GP25 to an undriven input.
 
-The samples are stored in flash as 8-bit values (`meow_samples.h`, 6,666 bytes). The PWM register needs 16-bit writes, so before each playback they are expanded into a 13,332-byte RAM buffer.
+The meow samples are stored in flash as 8-bit values (`meow_samples.h`, 6,666 bytes).
+The PWM register needs 16-bit writes. Meow samples are expanded into the same
+88,642-byte RAM buffer used for synthesized speech; only one sound plays at a time.
+
+## Experimental robotic speech
+
+On the TARGET USB console:
+
+```text
+say
+say hello there
+say feed me
+status
+```
+
+`say` alone speaks "Hello. I am Grey Cat.". `say <text>` accepts up to 80 ASCII
+characters: English letters, spaces, and `. , ! ? ' -`. Numbers, phoneme markup,
+and other characters are rejected. Keep phrases short: utterances exceeding
+four seconds of synthesized speech are rejected before playback, rather than
+truncated. The final ramps add about 20 ms. Capitalized acronyms may be spelled
+out; ordinary mixed-case English words give the most predictable pronunciation.
+
+This is fully synthesized Klatt/formant speech, with English letter-to-sound
+rules and no recorded speech clips, network connection, or host TTS at runtime.
+See `third_party/README.md` for engine provenance and its retained licence notice.
+
+Core 0 renders each phrase synchronously into signed PCM in RAM, then converts
+that buffer in place to normalized, soft-clipped PWM duty with fades and ramps.
+Buttons and USB processing pause during rendering; core 1 continues the OLED.
+The USB response reports rendering time. Playback then uses DMA as for the meow,
+and the main loop resumes. A busy player rejects both speech and meow requests;
+it does not queue them. `status` reports whether audio is playing or idle.
+
+Speech uses the existing full-volume pin settings. The narrow-band magnetic
+buzzer is the main limit on intelligibility; pronunciation is approximate and
+this feature needs listening tests on the badge. Power-on and A+B still meow.
+
+Host-only synthesis tests (GCC, from the repository root):
+
+```powershell
+gcc -std=c11 -O2 -Wall -Wextra -Werror -isystem firmware/audio/third_party firmware/audio/speech.c firmware/audio/test_speech.c -o "$env:TEMP/test-speech.exe" -lm
+& "$env:TEMP/test-speech.exe"
+```
+
+These cover audible PCM generation, duration, invalid inputs, output-buffer
+guards, parser expansion, and recovery after rejection. They cannot establish
+speech intelligibility through BZ1.
 
 ## The meow
 
