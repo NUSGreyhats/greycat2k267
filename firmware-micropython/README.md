@@ -1,0 +1,73 @@
+# GreyCat MicroPython OLED demo (backup)
+
+These files were copied unchanged from a GreyCat badge running MicroPython, on 13 December 2026. The badge was on COM8 and the copy was made with `mpremote cp`. The SHA-256 of each copy matched a hash computed on the badge:
+
+| File | Bytes | SHA-256 |
+|------|-------|---------|
+| `main.py` | 14972 | `233352c1002b288cd430a2bacbc8b712b2d5cc81a45566c550485c9bd17c94a8` |
+| `ssd1306.py` | 5084 | `58c76a8d61f343fa2218d6a4c80523f775790d81195e20e8e9bf526c460d754d` |
+
+`ssd1306.py` is the standard MicroPython SSD1306 driver from `micropython-lib`. `main.py` is the GreyCat app.
+
+This is separate from the C workshop firmware in `../firmware/`. Flashing a workshop UF2 erases the MicroPython install and these files.
+
+## MicroPython build on the badge
+
+As reported by `sys.implementation` and `os.uname()`:
+
+| Field | Value |
+|-------|-------|
+| Version | MicroPython v1.29.0, build date 2026-08-24 |
+| Board build | `WAVESHARE_RP2350B_CORE` (machine: "Waveshare RP2350B Core with RP2350") |
+| Toolchain | GNU 16.1.0, MinSizeRel |
+| `_mpy` | 7942 |
+| Threading | `_thread` available (reported as `unsafe`, i.e. no GIL) |
+
+Official builds for this board are at https://micropython.org/download/WAVESHARE_RP2350B_CORE/. Pick the v1.29.0 release.
+
+**This build was made for a different chip.** GreyCat uses an RP2350A (QFN-60), and this build targets Waveshare's RP2350B board. The demo runs because every GPIO it uses also exists on the RP2350A. However, the build's board pin names, flash size and default pins are not GreyCat's. A GreyCat-specific board definition, or the generic `RPI_PICO2` build, would be a cleaner choice. Test it on the badge before switching.
+
+## Installing
+
+1. Hold SW9 USB_BOOT while plugging in USB, then copy the MicroPython `.uf2` onto the bootloader drive.
+2. Copy the files to the badge:
+
+```powershell
+python -m pip install mpremote
+mpremote connect COM8 cp firmware-micropython/ssd1306.py firmware-micropython/main.py :
+mpremote connect COM8 reset
+```
+
+Use the badge's actual COM port. `main.py` runs automatically at boot. To get back to the REPL, connect with `mpremote connect COM8 repl` and press Ctrl+C.
+
+## Hardware used by `main.py`
+
+| Function | Pin | Notes |
+|----------|-----|-------|
+| OLED SDA / SCL | GP26 / GP27 | I2C1, 300 kHz, SSD1306 128x64 at 0x3C |
+| Up | GP20 (SW6) | active low |
+| Down | GP19 (SW2) | active low |
+| Select | GP21 (SW7) | active low |
+| LED D3 | GP29 | |
+| LED D4 | GP1 | |
+
+The button and LED pins match `../firmware/common.h`.
+
+## What it does
+
+- Shows a welcome screen ("Hello I'm GreyCat"). Select opens the menu.
+- Menu items:
+  - toggle D3
+  - toggle D4
+  - Pong against a simple computer player, first to 5; hold Up+Down to quit
+  - Rotate, which switches between portrait and landscape
+  - Image, a smiley face
+- The second core sends the framebuffer to the OLED in a continuous loop. If there's an I2C error, it prints an I2C scan and the main loop stops.
+- The screen is drawn in portrait (64x128) and rotated onto the 128x64 panel one pixel at a time.
+
+## Known issues (not yet tested on the badge)
+
+- **No button pull-ups enabled.** The buttons are set up as `Pin.IN` without pull-ups, while the C firmware enables the chip's internal pull-ups. If the PCB has no pull-up resistors on these buttons, they will read randomly. Use `Pin.PULL_UP` if needed.
+- **Weak I2C pull-ups.** Only the chip's internal pull-ups (about 50 kOhm) are on SDA/SCL, which is marginal at 300 kHz unless the OLED module has its own.
+- **Screen tearing in portrait.** In portrait mode, the main loop writes the framebuffer without a lock while the second core is sending it.
+- **Slow Pong.** The pixel-by-pixel rotation is slow in Python, so Pong probably runs slower than its 40 ms frame interval.
