@@ -70,7 +70,7 @@ the exercises in `UART_LAB.md`.
 
 - A = bottom-left button, SW2, GP19 (viewed from the button side with MODE above). In UART mode it repeats the current transmission.
 - B = bottom-right button, SW6, GP20. In UART mode it selects the next of three tests.
-- MODE = top button, SW7, GP21. It cycles Name -> LED pet -> reaction -> memory -> UART lab -> 67 -> menu -> Name, skipping menu when no OLED is detected. Each A or B press plays a short quiet chirp; mode changes speak the destination. Reset opens Name with the startup meow.
+- MODE = top button, SW7, GP21. It cycles Name -> LED pet -> reaction -> memory -> UART lab -> Image -> menu -> Name, skipping menu when no OLED is detected. Each A or B press plays a short quiet chirp; mode changes speak the destination. Reset opens Name with the startup meow.
 - Eye paired with A/left = D4, GP1. Eye paired with B/right = D3, GP29. The target swaps the original physical LED order in set_eyes().
 
 The three tests use 9600/8N1, 38400/7E1 and 115200/8O2. They repeat every two seconds. Participants work in pairs using TARGET and READER, and change PuTTY settings on READER USB to recover messages. Only the facilitator needs an AD3 to demonstrate the GP4 waveform on the shared screen. No fixed-baud debug banner is mixed into the exercise signal.
@@ -79,13 +79,13 @@ The optional LED pet, reaction game and memory game remain available. In pet mod
 toggles its persistent latch. Name makes both eyes fade together over a
 two-second cycle; Menu uses a one-second cycle. UART lab keeps both eyes on. Reaction mode briefly flashes both eyes at the start of each second; idle memory randomly chooses one eye to breathe per two-second cycle. Active games drive the eyes themselves. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
 
-Menu mode lists Name, LED pet, Reaction, Memory, UART lab, 67, Pong and
+Menu mode lists Name, LED pet, Reaction, Memory, UART lab, Image, SpamGame, Pong and
 Rotate. Name shows the welcome artwork and speaks its label; B leaves it and the
 Pong result screen. Labels are shortened in portrait so every item fits, and the
 list scrolls as needed. Selecting an application uses its normal mode-entry
 behaviour; reader tools are not in the menu and are reached with the `bridge` or
 `reader` console commands. Startup waits up to 500 ms for the initial OLED
-probe. Connecting a display later does not change the active application. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. During Pong the eyes alternate every 0.5 seconds. In 67 the eyes alternate every 0.1 seconds and the badge repeats "six seven"; MODE or `mode 67` can select it without an OLED. B leaves 67 for Menu if an OLED is connected, otherwise Name. B also leaves the Pong result screen. MODE always leaves the menu.
+probe. Connecting a display later does not change the active application. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. During Pong the eyes alternate every 0.5 seconds. In Image the eyes alternate every 0.1 seconds and the badge repeats "six seven"; MODE or `mode image` can select it without an OLED. B leaves Image for Menu if an OLED is connected, otherwise Name. B also leaves the Pong result screen. MODE always leaves the menu.
 
 The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. In normal badge startup it meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. Every A or B press also triggers a quiet 25 ms, 2.7 kHz chirp, and destination changes speak a short label through the same buzzer; the startup meow and other active sounds take priority, so chirps are dropped rather than queued. Speech announcements are suppressed during reader tools and active games. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
 
@@ -133,9 +133,9 @@ Facilitator commands on TARGET USB:
 
 TARGET exposes a native USB CDC serial console for facilitator checks and game scores. Select TARGET's COM port in PuTTY or Arduino Serial Monitor; 115200/8N1 is a convenient terminal setting, but TARGET ignores USB line-coding settings. Windows and the badge handle USB packet framing and timing. The banner appears when a terminal asserts DTR; send `help` if it does not appear. Bridge mode (including the standalone READER) applies USB line settings to physical UART1. The target's workshop UART boots at 9600/8N1 for test 1.
 
-Commands: `help`, `info`, `hint`, `unlock <word>`, `mode`, `reset`. USB additionally accepts `status`, `clocks`, `oled`, `meow`, `say [text]`, `next`, `repeat`, `bridge`, and `reader`. End each command with Enter. `reset` resets the game state and reprints the USB controls; it does not reboot or erase the badge. Reaction best time remains until a hardware reset or power loss.
+Commands: `help`, `info`, `hint`, `unlock <word>`, `mode`, `reset`. USB additionally accepts `status`, `name`, `clocks`, `oled`, `meow`, `say [text]`, `next`, `repeat`, `bridge`, and `reader`. End each command with Enter. `reset` resets the game state and reprints the USB controls; it does not reboot or erase the badge. Reaction best time remains until a hardware reset or power loss.
 
-The exercise deliberately embeds a harmless training record in the target firmware. UART provides a hint. Participants read external flash, find `GREYCAT_LAB_V1`, recover the value after `unlock=`, then return to the UART console to use it. The target does not write or erase its flash at runtime. See `FACILITATOR.md` for the expected answer.
+The exercise deliberately embeds a harmless training record in the target firmware. UART provides a hint. Participants read external flash, find `GREYCAT_LAB_V1`, recover the value after `unlock=`, then return to the UART console to use it. Changing the badge name writes to two reserved flash sectors; normal game play does not write flash. See `FACILITATOR.md` for the expected answer.
 
 ## UART between the badges
 
@@ -256,3 +256,9 @@ Two startup hooks save raw clock-control and QMI registers immediately before an
 4. Save real wiring photos, UART traces/logs and the verified dump, then update the slide placeholders.
 
 The core lesson is UART discovery and external flash acquisition. Detailed boot-ROM clock transitions are optional facilitator material, relevant when diagnosing the reader's bus mode rather than a required student exercise. The `clocks` command can be used once to record the setup; it need not become a separate investigation before the UART lesson is tested.
+
+## Change the badge name
+
+On the USB console, enter `name`, then enter a new name of 1-16 printable ASCII characters. An empty line cancels. The saved name appears on the Name screen and persists across reset and power loss. If the reserved flash sectors contain unknown data or a safe flash write fails, the name is changed for the current session only and the console reports that it will be lost on reset.
+
+Set the Name screen font with `fontsize small` or `fontsize large`; `fontsize auto` restores the original sizing. Enter `fontsize` to show the current choice. Long names wrap onto multiple lines. The font setting is saved with the name and follows the same storage fallback.

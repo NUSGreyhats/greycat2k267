@@ -11,7 +11,7 @@ Press MODE. The newly entered destination speaks its name: "LED pet", "Reaction"
 so a busy buzzer never blocks the mode change. A and B presses give a short quiet
 chirp.
 
-The order loops: Name -> LED pet -> Reaction -> Memory -> UART lab -> 67 -> Menu -> Name.
+The order loops: Name -> LED pet -> Reaction -> Memory -> UART lab -> Image -> Menu -> Name.
 Menu is skipped without an OLED. After reset, the target stays in Name with
 both eyes breathing and the startup meow. B opens Menu if the OLED is connected.
 Idle eyes also hint at the current mode:
@@ -19,7 +19,7 @@ UART lab keeps both eyes on, Reaction flashes both eyes at the start of each
 second, and Memory breathes one randomly selected eye at a time.
 
 In the console, enter `mode name`, `mode pet`, `mode reaction`, `mode memory`,
-`mode uart`, `mode 67`, or `mode menu` to select an application directly. Menu requires an OLED; 67 does not. Mode names are case-insensitive;
+`mode uart`, `mode image`, or `mode menu` to select an application directly. Menu requires an OLED; Image does not. Mode names are case-insensitive;
 `mode LED pet` and `mode UART lab` also work. Bare `mode` still cycles to the next
 application. Selecting a mode runs its normal entry/reset behaviour, including
 when selecting the current mode. An invalid name prints usage and keeps the
@@ -100,12 +100,13 @@ commands, not from the menu.
    - LED pet, Reaction, Memory, and UART lab switch to that application.
    - Pong starts a game against the badge.
    - Rotate switches the display between portrait and landscape.
-   - 67 loops the GreyCat animation, alternates the eyes every 0.1 s, and repeats "six seven".
+   - SpamGame counts A and B presses for 60 seconds; A retries and B returns to the menu after the round.
+   - Image loops the GreyCat animation, alternates the eyes every 0.1 s, and repeats "six seven".
 3. Pong: hold A to move your paddle down and B to move it up. First to 5 wins. The left/right LEDs alternate every 0.5 seconds while playing
    and resume Menu's breathing pattern when the game ends or is exited. Hold A and B together to return
    to the menu.
-4. On the Pong result screen B returns to the menu. In 67, B returns to Menu when an OLED is present, otherwise Name. Selecting
-   67 again restarts the animation. Its original loop is 11 frames / 460 ms.
+4. On the Pong result screen B returns to the menu. In Image, B returns to Menu when an OLED is present, otherwise Name. Selecting
+   Image again restarts the animation. Its original loop is 11 frames / 460 ms.
 
 The list scrolls and uses shorter labels in portrait. Ctrl+] or MODE leaves the
 bridge; EXIT or MODE leaves flash tools. Both return to the previous badge

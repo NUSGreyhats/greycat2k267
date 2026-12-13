@@ -11,6 +11,7 @@
 #include "feedback.h"
 #include "reader_tools.h"
 #include "led_effects.h"
+#include "name_store.h"
 
 /*
  * TARGET application. MODE cycles through the named application modes.
@@ -27,7 +28,7 @@ typedef enum
     MODE_UART_LAB,
     MODE_MENU,
     MODE_NAME,
-    MODE_67,
+    MODE_IMAGE,
     MODE_COUNT
 } BadgeMode;
 
@@ -49,6 +50,7 @@ typedef enum
 
 // Only explicit commands received over UART get a UART response.
 static bool reply_to_uart = false;
+static bool name_prompt = false;
 
 // Viewed from the button/component side with MODE at the top:
 // bottom-left A = SW2/GP19; bottom-right B = SW6/GP20.
@@ -79,7 +81,7 @@ static void print_message(const char *format, ...)
         printf("%s", text);
     }
 }
-static const char *const badge_mode_names[] = {"LED pet", "Reaction", "Memory", "UART lab", "Menu", "Name", "67"};
+static const char *const badge_mode_names[] = {"LED pet", "Reaction", "Memory", "UART lab", "Menu", "Name", "Image"};
 static LedPetState pet_leds;
 static uint64_t pattern_started_us;
 static uint64_t memory_breath_cycle = UINT64_MAX;
@@ -111,6 +113,9 @@ static void print_usb_status(void)
 {
     printf("Application: %s\r\n", badge_mode_names[current_mode]);
     printf("OLED: %s\r\n", oled_present() ? "found" : "not found");
+    printf("Name: %s\r\n", badge_name_get());
+    printf("Name font: %s\r\n", badge_font_get() == FONT_LARGE ? "large" :
+           badge_font_get() == FONT_SMALL ? "small" : "auto");
     printf("Audio: %s\r\n", audio_is_playing() ? "playing" : "idle");
     if (current_mode == MODE_UART_LAB)
     {
@@ -147,12 +152,12 @@ static void print_usb_controls(void)
         break;
     case MODE_MENU:
         printf("  A: next item    B: select\r\n"
-               "  Pong: A down, B up; hold A+B to leave. B leaves 67/results.\r\n");
+               "  Pong: A down, B up; hold A+B to leave. B leaves Image/results.\r\n");
         break;
     case MODE_NAME:
         printf("  B: open menu when OLED is connected\r\n");
         break;
-    case MODE_67:
+    case MODE_IMAGE:
         printf("  B: return to menu, or Name without OLED\r\n");
         break;
     default:
@@ -173,9 +178,11 @@ static void print_usb_help(void)
            "                   One sound at a time; no playback queue.\r\n"
            "\r\nBADGE\r\n"
            "  status           Show current mode, OLED and audio state\r\n"
+           "  name             Change the saved badge name\r\n"
+           "  fontsize [size]  Name font: auto, small, or large\r\n"
            "  info             Show badge and training-record information\r\n"
            "  mode             Switch to the next application\r\n"
-           "  mode <name>      Select pet, reaction, memory, uart, 67, menu, or name\r\n"
+           "  mode <name>      Select pet, reaction, memory, uart, image, menu, or name\r\n"
            "  reset            Reset the game state (does not reboot)\r\n"
            "  help             Show this help\r\n"
            "  echo on|off      Show/hide typed USB commands (default on)\r\n"
@@ -246,10 +253,10 @@ static void select_mode(BadgeMode mode)
     memory_breath_cycle = UINT64_MAX;
     if (current_mode == MODE_MENU)
         menu_enter();
-    else if (current_mode == MODE_67)
-        menu_enter_67(time_us_64());
+    else if (current_mode == MODE_IMAGE)
+        menu_enter_image(time_us_64());
     pattern_started_us = time_us_64();
-    feedback_destination(mode == MODE_67 ? FEEDBACK_IMAGE : (FeedbackDestination)mode);
+    feedback_destination(mode == MODE_IMAGE ? FEEDBACK_IMAGE : (FeedbackDestination)mode);
     print_usb_status();
     print_usb_controls();
 }
@@ -258,8 +265,8 @@ static void select_next_mode(void)
 {
     BadgeMode next;
     if (current_mode == MODE_UART_LAB)
-        next = MODE_67;
-    else if (current_mode == MODE_67)
+        next = MODE_IMAGE;
+    else if (current_mode == MODE_IMAGE)
         next = oled_present() ? MODE_MENU : MODE_NAME;
     else if (current_mode == MODE_MENU || current_mode == MODE_NAME)
         next = current_mode == MODE_MENU ? MODE_NAME : MODE_LED_PET;
@@ -270,7 +277,7 @@ static void select_next_mode(void)
 
 static bool parse_mode_name(const char *text, BadgeMode *mode)
 {
-    static const char *const names[] = {"pet", "reaction", "memory", "uart", "menu", "name", "67"};
+    static const char *const names[] = {"pet", "reaction", "memory", "uart", "menu", "name", "image"};
     while (*text == ' ')
         ++text;
     size_t length = strlen(text);
@@ -307,7 +314,42 @@ static void enter_reader_tool(bool bridge)
 // Commands are collected separately for USB and UART, then dispatched here.
 static void handle_console_command(char *text)
 {
-    if (!reply_to_uart && (!strcmp(text, "echo on") || !strcmp(text, "echo off")))
+    if (!reply_to_uart && name_prompt)
+    {
+        name_prompt = false;
+        NameResult result = badge_name_set(text);
+        if (result == NAME_INVALID)
+            printf("Use 1-16 printable characters.\r\n");
+        else {
+            display_name_changed();
+            printf(result == NAME_SAVED ? "Name saved: %s\r\n" :
+                   "Name set until reset (storage unavailable): %s\r\n", badge_name_get());
+        }
+    }
+    else if (!reply_to_uart && !strcmp(text, "name"))
+    {
+        name_prompt = true;
+        printf("Enter new name (1-16 characters; blank cancels): ");
+    }
+    else if (!reply_to_uart && (!strcmp(text, "fontsize") || !strncmp(text, "fontsize ", 9)))
+    {
+        const char *arg = text[8] ? text + 9 : "";
+        if (!*arg)
+            printf("Name font: %s. Use fontsize auto, small, or large.\r\n",
+                   badge_font_get() == FONT_LARGE ? "large" : badge_font_get() == FONT_SMALL ? "small" : "auto");
+        else {
+            NameFont font = !strcmp(arg, "small") ? FONT_SMALL : !strcmp(arg, "large") ? FONT_LARGE : FONT_AUTO;
+            if (strcmp(arg, "auto") && strcmp(arg, "small") && strcmp(arg, "large"))
+                printf("Use fontsize auto, small, or large.\r\n");
+            else {
+                NameResult result = badge_font_set(font);
+                display_name_changed();
+                printf(result == NAME_SAVED ? "Name font saved: %s\r\n" :
+                       "Name font set until reset (storage unavailable): %s\r\n", arg);
+            }
+        }
+    }
+    else if (!reply_to_uart && (!strcmp(text, "echo on") || !strcmp(text, "echo off")))
     {
         reader_tools_set_echo(!strcmp(text, "echo on"));
         printf("Input echo %s.\r\n", reader_tools_echo_enabled() ? "on" : "off");
@@ -324,7 +366,7 @@ static void handle_console_command(char *text)
                           "info           Show badge information\r\n"
                           "hint           Show the storage challenge hint\r\n"
                           "unlock <word>  Submit the recovered training value\r\n"
-                          "mode [name]    Next mode, or pet/reaction/memory/uart/67/menu/name\r\n"
+                          "mode [name]    Next mode, or pet/reaction/memory/uart/image/menu/name\r\n"
                           "reset          Reset the game state\r\n");
     }
     else if (!reply_to_uart && !strcmp(text, "clocks"))
@@ -393,7 +435,7 @@ static void handle_console_command(char *text)
         if (parse_mode_name(text + 5, &mode))
             select_mode(mode);
         else
-            print_message("Usage: mode <pet|reaction|memory|uart|67|menu|name>. "
+            print_message("Usage: mode <pet|reaction|memory|uart|image|menu|name>. "
                           "Bare mode selects the next application.\r\n");
     }
     else if (!strcmp(text, "reset"))
@@ -621,7 +663,7 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
         case MENU_ACTION_REACTION: select_mode(MODE_REACTION); break;
         case MENU_ACTION_MEMORY: select_mode(MODE_MEMORY); break;
         case MENU_ACTION_NAME: select_mode(MODE_NAME); break;
-        case MENU_ACTION_67: select_mode(MODE_67); break;
+        case MENU_ACTION_IMAGE: select_mode(MODE_IMAGE); break;
         default: break;
         }
         MenuEvent event = menu_take_event();
@@ -633,7 +675,7 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
             printf("> ");
         break;
     }
-    case MODE_67:
+    case MODE_IMAGE:
         if (pressed_buttons & BUTTON_B_MASK)
             select_mode(oled_present() ? MODE_MENU : MODE_NAME);
         else
@@ -659,7 +701,7 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
 _Static_assert(MODE_LED_PET == (int)VIEW_PET && MODE_UART_LAB == (int)VIEW_UART_LAB &&
                    MODE_REACTION == (int)VIEW_REACTION && MODE_MEMORY == (int)VIEW_MEMORY &&
                    MODE_MENU == (int)VIEW_MENU && MODE_NAME == (int)VIEW_NAME &&
-                   MODE_67 == (int)VIEW_67,
+                   MODE_IMAGE == (int)VIEW_IMAGE,
                "BadgeMode and ViewMode must list modes in the same order");
 _Static_assert(MODE_NAME == (int)FEEDBACK_NAME && MODE_MENU == (int)FEEDBACK_MENU,
                "BadgeMode and feedback destinations must list modes in the same order");
@@ -709,7 +751,7 @@ static void fill_display_view(DisplayView *view, uint64_t now_us)
         view->memory_length = (uint8_t)sequence_length;
         view->memory_score = (uint8_t)memory_score;
     }
-    else if (current_mode == MODE_MENU || current_mode == MODE_67)
+    else if (current_mode == MODE_MENU || current_mode == MODE_IMAGE)
     {
         view->menu_revision = menu_revision();
     }
@@ -729,13 +771,14 @@ static void restore_badge_uart(void)
         uart_test_select(uart_test_current_index());
     feedback_destination(current_mode == MODE_MENU ?
         menu_feedback_destination(menu_destination()) :
-        current_mode == MODE_67 ? FEEDBACK_IMAGE : (FeedbackDestination)current_mode);
+        current_mode == MODE_IMAGE ? FEEDBACK_IMAGE : (FeedbackDestination)current_mode);
     printf("OK CONSOLE\r\n> ");
 }
 
 int main(void)
 {
     board_init();
+    badge_name_init();
     reader_tools_init();
     bool wait_button_release = !gpio_get(BUTTON_A) || !gpio_get(BUTTON_B) || !gpio_get(BUTTON_MODE);
     oled_init();
@@ -760,6 +803,7 @@ int main(void)
         if (!usb_is_connected)
         {
             reader_tools_set_echo(true);
+            name_prompt = false;
             console_paired_ending = 0;
             command_lengths[0] = 0;
             command_overflow[0] = false;
@@ -833,6 +877,11 @@ int main(void)
                     }
                     if (command_overflow[channel])
                         print_message("Command too long.\r\n");
+                    else if (!channel && name_prompt && !command_lengths[channel])
+                    {
+                        name_prompt = false;
+                        printf("Name change cancelled.\r\n");
+                    }
                     else if (command_lengths[channel])
                     {
                         command_lines[channel][command_lengths[channel]] = 0;
@@ -844,7 +893,7 @@ int main(void)
                     }
                     command_lengths[channel] = 0;
                     command_overflow[channel] = false;
-                    if (!channel && reader_tools_status().state != READER_BRIDGE)
+                    if (!channel && reader_tools_status().state != READER_BRIDGE && !name_prompt)
                         printf("> ");
                 }
                 else if (ch == 8 || ch == 127)

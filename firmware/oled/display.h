@@ -19,7 +19,7 @@ typedef enum
     VIEW_UART_LAB,
     VIEW_MENU,
     VIEW_NAME,
-    VIEW_67
+    VIEW_IMAGE
 } ViewMode;
 
 typedef enum
@@ -62,5 +62,6 @@ typedef struct
 void display_init(uint64_t now_us);
 // Shared welcome artwork for the startup splash and persistent Name screen.
 void display_draw_name(void);
+void display_name_changed(void);
 
 void display_update(const DisplayView *view, uint64_t now_us);

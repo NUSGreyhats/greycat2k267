@@ -57,6 +57,7 @@ for role in ('target','reader'):
         assert memory.get(0x10000000+i)==b, f"{role}: UF2 differs from compiled binary at {i}"
     manifest['files'][uf2.name] = {"sha256": hashlib.sha256(uf2.read_bytes()).hexdigest(), "bytes": uf2.stat().st_size, "application_bytes":len(binary)}
     if role=='target':
+        assert len(binary) <= 8 * 1024 * 1024, 'Image overlaps name storage'
         marker = b'GREYCAT_LAB_V1\nowner='
         offset = binary.index(marker)
         assert b'unlock=CATNIP-2026\n' in binary and b'flag=AYCEP{external_flash_is_not_a_vault}' in binary
@@ -71,7 +72,7 @@ for name in ('audio/speech.c', 'audio/speech.h', 'audio/feedback.c', 'audio/feed
              'audio/third_party/rsynth.h',
              'reader_tools.c', 'reader_tools.h', 'oled/menu_image.h',
              'oled/image_to_bitmap.py', 'oled/assets/greycat67.gif',
-             'led_effects.c', 'led_effects.h'):
+             'led_effects.c', 'led_effects.h', 'name_store.c', 'name_store.h'):
     manifest['source_sha256'][name] = hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
 (ROOT/'release'/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print('PASS: both UF2 payloads match their compiled binaries; RP2350 packaging and embedded exercise data verified.')

@@ -116,25 +116,25 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/led_effects.c firmware/tests/tes
 & "$env:TEMP/test-menu.exe"
 ```
 
-It covers the application launch actions, the Name/Pong/67/Rotate menu
+It covers the application launch actions, the Name/Pong/Image/SpamGame/Rotate menu
 events with single consumption, wraparound/scrolling, portrait/landscape label
 bounds, and half-second Pong LED alternation.
 Animation checks cover frame deadlines, wraparound, delayed updates, replay,
 and centred drawing in both orientations. See `oled/assets/README.md` to
-regenerate the 67 menu's preconverted GIF frames; no runtime decoder is used.
+regenerate the Image menu's preconverted GIF frames; no runtime decoder is used.
 
 
 ## LED effects
 
-The OLED menu lists Name, LED pet, Reaction, Memory, UART lab, 67, Pong and
-Rotate. MODE cycles Name, the four applications, 67, then Menu when OLED is present.
+The OLED menu lists Name, LED pet, Reaction, Memory, UART lab, Image, SpamGame, Pong and
+Rotate. MODE cycles Name, the four applications, Image, then Menu when OLED is present.
 `led_effects.c` contains the independent pet latches and nonblocking timing
 calculations, including the idle UART/reaction/memory patterns. LED pet lights
 held eyes immediately and waits one second before toggling a latch; meow gestures
 and buttons held during entry are suppressed until release. Menu uses hardware PWM
 on both LED pins for a smooth 1 s breath, except while Pong alternates the eyes.
 UART lab keeps both eyes on; idle Memory breathes one randomly chosen eye per
-cycle. 67 alternates eyes every 100 ms while repeating "six seven". Steady LED output reclaims the pins as
+cycle. Image alternates eyes every 100 ms while repeating "six seven". Steady LED output reclaims the pins as
 GPIO, keeping reaction/memory games and reader indicators independent of PWM.
 Pong alternates the physical left/right eyes every 500 ms; Menu breathing resumes
 on exit or the result screen.
@@ -144,3 +144,5 @@ The LED PWM slices are distinct from the GP25 audio PWM slice.
 gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/led_effects.c firmware/tests/test_led_effects.c -o "$env:TEMP/test-led-effects.exe"
 & "$env:TEMP/test-led-effects.exe"
 ```
+
+Name storage uses two reserved 4 KiB sectors at flash offsets 0x800000 and 0x801000, between the firmware and legacy high-flash data. Writes coordinate with the OLED worker through `flash_safe_execute`, verify the new record, and refuse to overwrite unknown sector contents. The release verifier checks that the image does not overlap the reserved range.

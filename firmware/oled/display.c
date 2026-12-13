@@ -10,6 +10,7 @@
 #include "menu.h"
 #include "display.h"
 #include "reader_tools.h"
+#include "name_store.h"
 
 #define SPLASH_US 1500000u
 
@@ -33,18 +34,35 @@ static void line(int number, const char *text)
 
 void display_draw_name(void)
 {
-    // main.py draw_welcome(), without its "Press Select" prompt.
-    if (oled_is_portrait())
+    const char *name = badge_name_get();
+    NameFont font = badge_font_get();
+    if (font == FONT_AUTO && !strcmp(name, "GreyCat"))
     {
-        oled_text("Hello", 0, 8);
-        oled_text("I'm", 0, 20);
-        oled_text_large("Grey", 0, 36);
-        oled_text_large("Cat", 0, 55);
+        if (oled_is_portrait()) {
+            oled_text("Hello", 0, 8);
+            oled_text("I'm", 0, 20);
+            oled_text_large("Grey", 0, 36);
+            oled_text_large("Cat", 0, 55);
+        } else {
+            oled_text("Hello I'm", 0, 4);
+            oled_text_large("GreyCat", 8, 24);
+        }
+        return;
     }
-    else
-    {
-        oled_text("Hello I'm", 0, 4);
-        oled_text_large("GreyCat", 8, 24);
+    bool large = font == FONT_LARGE;
+    oled_text("Hello", 0, 4);
+    oled_text("I'm", 0, 16);
+    unsigned width = (unsigned)oled_width() / (large ? 16u : 8u);
+    unsigned height = large ? 18u : 12u;
+    char row[BADGE_NAME_MAX + 1];
+    size_t length = strlen(name);
+    for (unsigned offset = 0, line_no = 0; offset < length; offset += width, ++line_no) {
+        unsigned count = (unsigned)(length - offset);
+        if (count > width) count = width;
+        memcpy(row, name + offset, count);
+        row[count] = 0;
+        if (large) oled_text_large(row, 0, 28 + (int)(line_no * height));
+        else oled_text(row, 0, 28 + (int)(line_no * height));
     }
 }
 
@@ -176,6 +194,12 @@ void display_init(uint64_t now_us)
     last_view_valid = false;
 }
 
+void display_name_changed(void)
+{
+    last_view_valid = false;
+    splash_drawn = false;
+}
+
 void display_update(const DisplayView *view, uint64_t now_us)
 {
     if (!view->tool_state && now_us < splash_until_us)
@@ -240,7 +264,7 @@ void display_update(const DisplayView *view, uint64_t now_us)
             draw_memory(view);
             break;
         case VIEW_MENU:
-        case VIEW_67:
+        case VIEW_IMAGE:
             menu_draw();
             break;
         case VIEW_NAME:

@@ -41,7 +41,7 @@ Identify the READER COM port by connecting it first and noting the port, then po
 4. Adjust the serial settings using Change Settings, or close/reopen the session with the new settings. The reader applies USB line-coding updates to its UART receiver.
 5. Once a message is recovered, record the settings and message. Press TARGET button B / SW6 for the next challenge.
 
-Bottom-left A / SW2 retransmits the current challenge. Bottom-right B / SW6 changes challenge. Top MODE / SW7 cycles Name, LED pet, Reaction, Memory, UART lab, 67, and Menu, skipping Menu without an OLED. Reset opens Name; B opens Menu when an OLED is connected. Select UART lab before starting the lesson.
+Bottom-left A / SW2 retransmits the current challenge. Bottom-right B / SW6 changes challenge. Top MODE / SW7 cycles Name, LED pet, Reaction, Memory, UART lab, Image, and Menu, skipping Menu without an OLED. Reset opens Name; B opens Menu when an OLED is connected. Select UART lab before starting the lesson.
 
 ## Facilitator challenge settings
 

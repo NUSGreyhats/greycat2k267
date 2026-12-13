@@ -21,7 +21,9 @@ typedef enum
     SCREEN_LIST,
     SCREEN_PONG,
     SCREEN_GAME_OVER,
-    SCREEN_IMAGE
+    SCREEN_IMAGE,
+    SCREEN_SPAM,
+    SCREEN_SPAM_RESULT
 } MenuScreen;
 
 typedef enum
@@ -32,6 +34,7 @@ typedef enum
     ITEM_MEMORY,
     ITEM_UART,
     ITEM_IMAGE,
+    ITEM_SPAM,
     ITEM_PONG,
     ITEM_ROTATE,
     ITEM_COUNT
@@ -39,17 +42,29 @@ typedef enum
 
 static const char *const item_names[ITEM_COUNT] = {
     "Name", "LED pet", "Reaction", "Memory", "UART lab",
-    "67", "Pong", "Rotate"
+    "Image", "SpamGame", "Pong", "Rotate"
 };
 static const char *const short_names[ITEM_COUNT] = {
     "Name", "Pet", "React", "Memory", "UART",
-    "67", "Pong", "Rotate"
+    "Image", "Spam", "Pong", "Rotate"
 };
 static MenuAction pending_action;
 static MenuEvent pending_event;
 static uint image_frame;
 static uint64_t image_started_us;
 static uint64_t menu_started_us;
+static uint64_t spam_started_us;
+static uint32_t spam_score;
+static unsigned spam_seconds;
+
+static void spam_start(uint64_t now_us)
+{
+    spam_started_us = now_us;
+    spam_score = 0;
+    spam_seconds = 60;
+    /* screen set by caller */
+}
+
 
 static MenuScreen screen = SCREEN_LIST;
 static uint selected_item = 0;
@@ -213,6 +228,10 @@ static void select_item(uint64_t now_us)
     case ITEM_MEMORY:
         pending_action = MENU_ACTION_MEMORY;
         break;
+    case ITEM_SPAM:
+        spam_start(now_us);
+        screen = SCREEN_SPAM;
+        break;
     case ITEM_PONG:
         start_game(now_us);
         screen = SCREEN_PONG;
@@ -225,7 +244,7 @@ static void select_item(uint64_t now_us)
         printf("Menu: display %s\r\n", oled_is_portrait() ? "portrait" : "landscape");
         break;
     case ITEM_IMAGE:
-        pending_action = MENU_ACTION_67;
+        pending_action = MENU_ACTION_IMAGE;
         break;
     default:
         break;
@@ -233,7 +252,7 @@ static void select_item(uint64_t now_us)
     screen_changed();
 }
 
-void menu_enter_67(uint64_t now_us)
+void menu_enter_image(uint64_t now_us)
 {
     image_frame = 0;
     image_started_us = now_us;
@@ -241,7 +260,7 @@ void menu_enter_67(uint64_t now_us)
     pending_event = MENU_EVENT_NONE;
     screen = SCREEN_IMAGE;
     screen_changed();
-    printf("67: animated image. B to leave.\r\n");
+    printf("Image: animated image. B to leave.\r\n");
 }
 
 void menu_enter(void)
@@ -314,6 +333,35 @@ void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
                 update_game(held_buttons);
                 screen_changed();
             }
+        }
+        break;
+    case SCREEN_SPAM:
+    {
+        uint64_t elapsed = now_us >= spam_started_us ? now_us - spam_started_us : 0;
+        if (elapsed >= 60000000u) {
+            screen = SCREEN_SPAM_RESULT;
+            spam_seconds = 0;
+            screen_changed();
+        } else {
+            uint remaining = 60u - (uint)(elapsed / 1000000u);
+            uint added = ((pressed_buttons & MASK_A) != 0) + ((pressed_buttons & MASK_B) != 0);
+            if (added || remaining != spam_seconds) {
+                spam_score += added;
+                spam_seconds = remaining;
+                screen_changed();
+            }
+        }
+        break;
+    }
+    case SCREEN_SPAM_RESULT:
+        if (pressed_buttons & MASK_A) {
+            spam_start(now_us);
+            screen = SCREEN_SPAM;
+            screen_changed();
+        } else if (pressed_buttons & MASK_B) {
+            screen = SCREEN_LIST;
+            pending_event = MENU_EVENT_MENU;
+            screen_changed();
         }
         break;
     case SCREEN_IMAGE:
@@ -393,6 +441,23 @@ static void draw_game(void)
     oled_fill_rect(ball_x, ball_y, BALL_SIZE, BALL_SIZE, true);
 }
 
+static void draw_spam(void)
+{
+    char text[16];
+    oled_text("SPAMGAME", 0, 0);
+    oled_hline(0, 10, oled_width(), true);
+    snprintf(text, sizeof text, "%lu", (unsigned long)spam_score);
+    oled_text("Score:", 0, 16);
+    oled_text(text, 0, 28);
+    if (screen == SCREEN_SPAM) {
+        snprintf(text, sizeof text, "Time:%u", spam_seconds);
+        oled_text(text, 0, 40);
+    } else {
+        oled_text("A:retry", 0, 40);
+        oled_text("B:menu", 0, 52);
+    }
+}
+
 static void draw_game_over(void)
 {
     char score[16];
@@ -425,6 +490,10 @@ void menu_draw(void)
         break;
     case SCREEN_GAME_OVER:
         draw_game_over();
+        break;
+    case SCREEN_SPAM:
+    case SCREEN_SPAM_RESULT:
+        draw_spam();
         break;
     case SCREEN_IMAGE:
         draw_image();

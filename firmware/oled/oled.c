@@ -21,6 +21,7 @@
 #include "common.h"
 #include "hardware/i2c.h"
 #include "pico/multicore.h"
+#include "pico/flash.h"
 #include "pico/sync.h"
 #include "font8x8.h"
 #include "oled.h"
@@ -189,6 +190,7 @@ static void run_scan(void)
 
 static void oled_worker(void)
 {
+    flash_safe_execute_core_init();
     start_bus();
     uint failures = 0;
     while (true)
