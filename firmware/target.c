@@ -74,6 +74,7 @@ static void print_message(const char *format, ...)
         printf("%s", text);
     }
 }
+static const char *const badge_mode_names[] = {"LED pet", "UART lab", "Reaction", "Memory", "Menu"};
 static BadgeMode current_mode = MODE_UART_LAB;
 static GameState game_state = GAME_IDLE;
 static uint best_reaction_ms = 99999;
@@ -99,8 +100,7 @@ static uint32_t next_random_number(void)
 // USB-only status gives the facilitator settings without putting hints on TX.
 static void print_usb_status(void)
 {
-    const char *names[] = {"LED pet", "UART lab", "Reaction", "Memory", "Menu"};
-    printf("Application: %s\r\n", names[current_mode]);
+    printf("Application: %s\r\n", badge_mode_names[current_mode]);
     printf("OLED: %s\r\n", oled_present() ? "found" : "not found");
     printf("Audio: %s\r\n", audio_is_playing() ? "playing" : "idle");
     if (current_mode == MODE_UART_LAB)
@@ -117,34 +117,92 @@ static void print_usb_status(void)
     }
 }
 
-// This banner is USB-only: never add hints to the participant UART signal.
+// Console text stays on USB; the UART lab signal contains only its exercise.
 static void print_usb_controls(void)
 {
-    printf("\r\nControls (button/component side, USB at the top):\r\n"
-           "  Top = MODE. Bottom-left = A. Bottom-right = B.\r\n"
-           "  MODE: 1 blink LED pet; 2 UART lab; 3 Reaction; 4 Memory; 5 Menu.\r\n"
-           "  UART lab: A repeats; B selects the next of 3 tests.\r\n"
-           "  LED pet: hold A/B to light the matching eye; press A+B together to meow.\r\n"
-           "  Menu: A next item, B select (LED D3/D4, Pong, Rotate, Image).\r\n"
-           "  Pong: hold A down / B up; hold A+B for the menu. B leaves Image.\r\n"
-           "\r\nGames:\r\n"
-           "  Reaction: A starts. Wait for BOTH eyes, then press B quickly.\r\n"
-           "  Early B loses. A retries. Time and best time appear here.\r\n"
-           "  Memory: A starts. Watch, then repeat with A=left, B=right.\r\n"
-           "  Release between presses. Each round adds a flash, up to 32.\r\n"
-           "  Wrong or simultaneous buttons end the game. A restarts.\r\n"
-           "  Scores appear here on TARGET USB; MODE leaves a game.\r\n");
+    printf("\r\nCurrent controls:\r\n");
+    switch (current_mode)
+    {
+    case MODE_LED_PET:
+        printf("  A/B: hold to light each eye    A+B: meow\r\n");
+        break;
+    case MODE_UART_LAB:
+        printf("  A: repeat UART test    B: select next test\r\n");
+        break;
+    case MODE_REACTION:
+        printf("  A: start/retry    B: react when BOTH eyes light\r\n");
+        break;
+    case MODE_MEMORY:
+        printf("  A: start/retry    Then repeat flashes: A=left, B=right\r\n");
+        break;
+    case MODE_MENU:
+        printf("  A: next item    B: select\r\n"
+               "  Pong: A down, B up; hold A+B to leave. B leaves Image/results.\r\n");
+        break;
+    default:
+        break;
+    }
+    printf("  MODE: switch application\r\n");
+}
+
+static void print_usb_help(void)
+{
+    printf("\r\n=== GreyCat Help ===\r\n"
+           "\r\nSOUND\r\n"
+           "  meow             Play the cat meow\r\n"
+           "  say              Speak \"Hello. I am Grey Cat.\"\r\n"
+           "  say <text>       Speak a short English phrase\r\n"
+           "                   Up to 80 characters and 4 seconds.\r\n"
+           "                   Use letters, spaces and . , ! ? ' -\r\n"
+           "                   One sound at a time; no playback queue.\r\n"
+           "\r\nBADGE\r\n"
+           "  status           Show current mode, OLED and audio state\r\n"
+           "  info             Show badge and training-record information\r\n"
+           "  mode             Switch to the next application\r\n"
+           "  reset            Reset the game state (does not reboot)\r\n"
+           "  help             Show this help\r\n"
+           "  echo on|off      Show/hide typed USB commands (default on)\r\n"
+           "\r\nREADER TOOLS\r\n"
+           "  bridge           Use this USB port as a UART adapter\r\n"
+           "                   GP4 = TX, GP5 = RX; connect a common ground.\r\n"
+           "                   Terminal settings control UART baud/framing.\r\n"
+           "                   Ctrl-] or MODE returns to this console.\r\n"
+           "  reader           Open the external flash-reader console\r\n"
+           "                   Use uppercase HELP there for reader commands.\r\n"
+           "                   EXIT or MODE returns to this console.\r\n"
+           "  Startup shortcut: hold MODE+A+B, then release all three,\r\n"
+           "                    to start directly as a UART adapter.\r\n"
+           "\r\nUART LAB\r\n"
+           "  next             Select the next UART test\r\n"
+           "  repeat           Transmit the current test again\r\n"
+           "                   These commands work in UART lab mode.\r\n"
+           "\r\nSTORAGE CHALLENGE\r\n"
+           "  hint             Show a hint for the flash-storage challenge\r\n"
+           "  unlock <word>    Submit the recovered training value\r\n"
+           "\r\nDIAGNOSTICS\r\n"
+           "  oled             Check the display, I2C bus and frame counters\r\n"
+           "  oled <hz>        Request a different OLED I2C bus speed\r\n"
+           "  clocks           Show clock and flash-interface diagnostics\r\n"
+           "\r\nSend commands with Enter.\r\n");
 }
 
 static void print_startup_message(void)
 {
-    printf("\r\n=== " VERSION " | BADGE + READER ===\r\n");
-    print_usb_status();
-    printf("\r\nTry: meow | say hello | mode | status | help\r\n"
-           "Tools: bridge = USB <-> UART (GP4 TX / GP5 RX); reader = flash tools.\r\n"
-           "Hold MODE+A+B at startup for UART adapter. Ctrl-] or MODE leaves tools.\r\n"
-           "USB baud/framing controls the UART only in bridge mode.\r\n"
-           "Type help for buttons and commands; press Enter to send.\r\n");
+    printf("\r\n=== " VERSION " | BADGE + READER ===\r\n"
+           "\r\nMode: %s\r\nOLED: %s    Audio: %s\r\n"
+           "\r\nTry your cat:\r\n"
+           "  meow             Play a cat meow\r\n"
+           "  say hello        Speak a short English phrase\r\n"
+           "  mode             Switch to the next application\r\n"
+           "\r\nTools:\r\n"
+           "  bridge           USB <-> UART adapter (GP4 TX / GP5 RX)\r\n"
+           "  reader           External flash-reader console\r\n",
+           badge_mode_names[current_mode], oled_present() ? "connected" : "not found",
+           audio_is_playing() ? "playing" : "idle");
+    print_usb_controls();
+    printf("\r\nType help for all commands.\r\n"
+           "Send commands with Enter / a newline.\r\n"
+           "Input echo is on; turn off local echo in your terminal.\r\n> ");
 }
 
 static void select_next_mode(void)
@@ -179,7 +237,12 @@ static void select_next_mode(void)
 // Commands are collected separately for USB and UART, then dispatched here.
 static void handle_console_command(char *text)
 {
-    if (!reply_to_uart && (!strcmp(text, "bridge") || !strcmp(text, "reader")))
+    if (!reply_to_uart && (!strcmp(text, "echo on") || !strcmp(text, "echo off")))
+    {
+        reader_tools_set_echo(!strcmp(text, "echo on"));
+        printf("Input echo %s.\r\n", reader_tools_echo_enabled() ? "on" : "off");
+    }
+    else if (!reply_to_uart && (!strcmp(text, "bridge") || !strcmp(text, "reader")))
     {
         game_state = GAME_IDLE;
         reaction_note = memory_note = NOTE_NONE;
@@ -190,13 +253,16 @@ static void handle_console_command(char *text)
     }
     else if (!strcmp(text, "help"))
     {
-        print_message("help info hint unlock <word> mode reset\r\nMODE cycles: LED pet / UART lab "
-                      "/ reaction / memory / menu. USB: status clocks oled meow say [text] next repeat bridge reader.\r\n"
-                      "bridge: USB <-> UART on GP4 TX / GP5 RX; Ctrl-] or MODE exits.\r\n"
-                      "reader: external flash tools; HELP lists commands; EXIT or MODE returns.\r\n"
-                      "Hold MODE+A+B at startup to boot directly into UART bridge.\r\n");
         if (!reply_to_uart)
-            print_usb_controls();
+            print_usb_help();
+        else
+            print_message("=== GreyCat UART Help ===\r\n"
+                          "help           Show this help\r\n"
+                          "info           Show badge information\r\n"
+                          "hint           Show the storage challenge hint\r\n"
+                          "unlock <word>  Submit the recovered training value\r\n"
+                          "mode           Switch application\r\n"
+                          "reset          Reset the game state\r\n");
     }
     else if (!reply_to_uart && !strcmp(text, "clocks"))
         print_clock_diagnostics();
@@ -512,7 +578,7 @@ static void restore_badge_uart(void)
     uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
     if (current_mode == MODE_UART_LAB)
         uart_test_select(uart_test_current_index());
-    printf("OK CONSOLE\r\n");
+    printf("OK CONSOLE\r\n> ");
 }
 
 int main(void)
@@ -537,10 +603,18 @@ int main(void)
     bool command_overflow[2] = {0};
     uint stable_buttons = 0, previous_raw_buttons = 0;
     uint64_t last_button_change_us = 0, next_tool_display_us = 0;
+    int console_paired_ending = 0;
     while (true)
     {
         ReaderStatus tools = reader_tools_status();
         bool usb_is_connected = stdio_usb_connected();
+        if (!usb_is_connected)
+        {
+            reader_tools_set_echo(true);
+            console_paired_ending = 0;
+            command_lengths[0] = 0;
+            command_overflow[0] = false;
+        }
         if (usb_is_connected && !usb_was_connected && tools.state == READER_OFF)
             print_startup_message();
         usb_was_connected = usb_is_connected;
@@ -575,6 +649,7 @@ int main(void)
                 memset(command_lengths, 0, sizeof command_lengths);
                 memset(command_overflow, 0, sizeof command_overflow);
                 next_tool_display_us = 0;
+                console_paired_ending = 0;
             }
         }
         else
@@ -585,13 +660,28 @@ int main(void)
                                    getchar_timeout_us(0);
                 if (ch < 0)
                     continue;
+                if (!channel && console_paired_ending)
+                {
+                    int expected = console_paired_ending;
+                    console_paired_ending = 0;
+                    if (ch == expected)
+                        continue;
+                }
                 if (ch == 0x1d && !channel)
                 {
+                    if (command_lengths[0])
+                        printf("\r\n> ");
                     command_lengths[0] = 0;
                     command_overflow[0] = false;
                 }
                 else if (ch == '\r' || ch == '\n')
                 {
+                    if (!channel)
+                    {
+                        if (reader_tools_echo_enabled())
+                            printf("\r\n");
+                        console_paired_ending = ch == '\r' ? '\n' : '\r';
+                    }
                     if (command_overflow[channel])
                         print_message("Command too long.\r\n");
                     else if (command_lengths[channel])
@@ -605,16 +695,26 @@ int main(void)
                     }
                     command_lengths[channel] = 0;
                     command_overflow[channel] = false;
+                    if (!channel && reader_tools_status().state != READER_BRIDGE)
+                        printf("> ");
                 }
                 else if (ch == 8 || ch == 127)
                 {
                     if (command_lengths[channel])
+                    {
                         command_lengths[channel]--;
+                        if (!channel && reader_tools_echo_enabled())
+                            printf("\b \b");
+                    }
                 }
                 else if (ch >= 32 && ch < 127)
                 {
                     if (command_lengths[channel] < 95)
+                    {
                         command_lines[channel][command_lengths[channel]++] = (char)ch;
+                        if (!channel && reader_tools_echo_enabled())
+                            printf("%c", ch);
+                    }
                     else
                         command_overflow[channel] = true;
                 }
@@ -623,6 +723,7 @@ int main(void)
                     memset(command_lengths, 0, sizeof command_lengths);
                     memset(command_overflow, 0, sizeof command_overflow);
                     next_tool_display_us = 0;
+                    console_paired_ending = 0;
                     break;
                 }
             }

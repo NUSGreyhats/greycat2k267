@@ -7,7 +7,7 @@ bidirectional USB-to-UART bridge, and read-only external flash tools.
 ## Status
 
 Both images build and are verified against their packaged RP2350 Arm Secure
-UF2 payloads. Fifteen synthetic host protocol tests, shared reader hardware-model
+UF2 payloads. Nineteen synthetic host protocol tests, shared reader hardware-model
 tests, host speech tests, and on-device UART internal loopback tests pass.
 Physical UART wiring, startup-button behaviour,
 and external flash bus ownership still require bench checks on the two badges.

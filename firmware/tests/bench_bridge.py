@@ -12,7 +12,7 @@ import time
 import serial
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "host"))
-from greycat import enter_reader_commands, request
+from greycat import enter_reader_commands, request, line
 
 
 def run(port):
@@ -35,7 +35,9 @@ def run(port):
             connection.reset_input_buffer()
             connection.write(b"bridge\r\n")
             connection.flush()
-            acknowledgement = connection.readline().decode().strip()
+            acknowledgement = line(connection)
+            if acknowledgement == "bridge":
+                acknowledgement = line(connection)
             assert acknowledgement.startswith("OK BRIDGE"), acknowledgement
             alphabet = bytes(x for x in range(1 << bits) if x != 0x1d)
             data = (alphabet * ((length + len(alphabet) - 1) // len(alphabet)))[:length]
@@ -59,10 +61,8 @@ def run(port):
             assert bytes(received) == data, (baud, len(data), len(received))
             connection.write(b"\x1d")
             connection.flush()
-            assert connection.readline().strip() == b"OK CONSOLE"
-            connection.write(b"reader\n")
-            connection.flush()
-            assert connection.readline().strip() == b"OK READER"
+            assert line(connection) == "OK CONSOLE"
+            assert request(connection, "reader") == "OK READER"
             identity = request(connection, "STATUS")
             assert "RXERR=0 RXDROP=0 TXDROP=0" in identity, identity
             print("PASS loopback: %d baud %d%s%d, %d bytes, zero errors/drops" %

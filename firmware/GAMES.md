@@ -26,6 +26,22 @@ This is native USB CDC. TARGET ignores the terminal's baud, data-bit, parity and
 
 A controls banner appears when the terminal opens with DTR asserted. If your terminal does not show it, send `help` followed by Enter. Select a newline/CR line ending in Arduino Serial Monitor. Changing mode also prints the controls. Scores and game messages appear here.
 
+The startup banner shows live mode/OLED/audio status, quick sound commands,
+reader-tool selectors, and controls for the current application. `help` prints
+the grouped command reference: Sound, Badge, Reader tools, UART lab, Storage
+challenge, and Diagnostics. Mode changes and game resets
+show only the current application's controls. In reader command mode, uppercase
+`HELP` lists the UART adapter, external flash, and console commands.
+
+Both USB command consoles echo accepted characters as you type. Backspace or
+Delete erases the previous character; Enter starts the response on a new line.
+The `> ` prompt appears when a console is ready for another command, including
+after a flash read completes. Raw bridge mode has no prompt.
+Turn terminal-side local echo off to avoid seeing each character twice. Use
+`echo off` / `echo on` in the badge console, or `ECHO OFF` / `ECHO ON` in reader
+commands. Echo defaults to on again after USB disconnects. The raw UART bridge
+never adds local echo, and physical UART commands are not echoed by the badge.
+
 ## LED pet
 
 The cat does a little left/right wink every 4 seconds. Hold A to keep the left eye lit, or B to keep the right eye lit. Press A and B together and the cat meows on the buzzer. There is no score.

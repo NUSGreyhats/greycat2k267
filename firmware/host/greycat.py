@@ -9,17 +9,26 @@ import time
 import zlib
 
 
+def strip_console_prompt(text):
+    while text.startswith("> "):
+        text = text[2:]
+    return text.strip()
+
+
 def line(port):
     data = port.readline()
     if not data.endswith(b"\n"):
         raise RuntimeError("Reader timed out or returned an incomplete line. Check USB, reset and wiring.")
-    return data.decode("ascii").strip()
+    return strip_console_prompt(data.decode("ascii"))
 
 
 def request(port, command):
     port.write(command.encode("ascii") + b"\n")
     port.flush()
-    return line(port)
+    response = line(port)
+    if response == command:  # Human consoles echo commands by default.
+        response = line(port)
+    return response
 
 
 def configure_reader_uart(port, baud):
@@ -40,7 +49,7 @@ def enter_reader_commands(port):
         if not raw.endswith(b"\n"):
             raise RuntimeError("Reader command handshake timed out")
         # A bridge may have delivered arbitrary binary immediately before escape.
-        reply = raw.decode("ascii", "replace").strip()
+        reply = strip_console_prompt(raw.decode("ascii", "replace"))
         if reply in ("OK READER", "ERR unknown; HELP"):
             break  # Legacy standalone readers do not know the reader selector.
         if reply.startswith("ERR") or reply.startswith("Unknown command"):

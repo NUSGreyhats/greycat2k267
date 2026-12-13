@@ -83,6 +83,17 @@ int main(void)
     assert(!irq_on && reader_tools_status().state == READER_COMMAND);
     assert_released(); usb_capacity = 256;
 
+    clear_output(); feed_usb("STATUX\bS\r\n", 10); reader_tools_poll();
+    assert(strstr((char *)usb_output, "STATUX\b \bS\r\nREADER 1.1 ") == (char *)usb_output);
+    assert(!strstr((char *)usb_output, "\r\n\r\n"));
+    clear_output(); feed_usb("\b\x7f", 2); reader_tools_poll();
+    assert(usb_output_len == 0); // Erasing an empty line does not underflow.
+    command("ECHO OFF"); assert(!reader_tools_echo_enabled());
+    clear_output(); command("ID");
+    assert(!strcmp((char *)usb_output, "ERR ARM first\r\n> "));
+    connected = false; reader_tools_poll(); connected = true;
+    assert(reader_tools_echo_enabled());
+
     command("UART 9600"); command("BRIDGE\r");
     assert(applied_baud == 9600 && applied_bits == 8 && applied_stops == 1);
     size_t before = uart_output_len;

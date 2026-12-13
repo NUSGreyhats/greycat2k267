@@ -2,7 +2,7 @@
 import io
 import unittest
 import zlib
-from greycat import acquire, configure_reader_uart, enter_reader_commands
+from greycat import acquire, configure_reader_uart, enter_reader_commands, request
 
 class FakePort:
     def __init__(self, response):
@@ -19,6 +19,19 @@ def response(data, base=0):
     return ("\r\n".join(lines)+"\r\n").encode()
 
 class ProtocolTest(unittest.TestCase):
+    def test_request_with_prompt_and_optional_echo(self):
+        for prefix in (b"> STATUS\r\n", b"> "):
+            port = FakePort(prefix + b"READER 1.1 SPI1 ARMED=0\r\n")
+            self.assertEqual(request(port, "STATUS"), "READER 1.1 SPI1 ARMED=0")
+    def test_reader_entry_with_console_prompts(self):
+        port = FakePort(b"> \r\n> reader\r\nOK READER\r\n> STATUS\r\nREADER 1.1 SPI1 ARMED=0\r\n> ")
+        self.assertEqual(enter_reader_commands(port), "READER 1.1 SPI1 ARMED=0")
+    def test_request_skips_command_echo(self):
+        port = FakePort(b"STATUS\r\nREADER 1.1 SPI1 ARMED=0\r\n")
+        self.assertEqual(request(port, "STATUS"), "READER 1.1 SPI1 ARMED=0")
+    def test_acquire_with_command_echo(self):
+        port = FakePort(b"READ 0 3\r\n" + response(b"abc"))
+        self.assertEqual(acquire(port, 0, 3), b"abc")
     def test_combined_reader_entry(self):
         port = FakePort(b"OK CONSOLE\r\n\r\nOK READER\r\nREADER 1.1 SPI1 ARMED=0\r\n")
         self.assertEqual(enter_reader_commands(port), "READER 1.1 SPI1 ARMED=0")

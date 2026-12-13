@@ -7,22 +7,22 @@
   "picotool": "2.3.1",
   "files": {
     "greycat-target.uf2": {
-      "sha256": "e4bdea0eb29c50f8e2072ab2bf3a7fbcb29c8fbd8daaf37f369bdc7ff0114f2a",
-      "bytes": 266752,
-      "application_bytes": 133004
+      "sha256": "9de88a6611df753390ba8e4f2a8b7ebc308f212bfe54e7203c9e15092117e7b3",
+      "bytes": 273408,
+      "application_bytes": 136436
     },
     "greycat-reader.uf2": {
-      "sha256": "b0dd5bf13b4b5367a4af4c51919d7159bce5670af91ff667d23f556324d1561f",
-      "bytes": 70656,
-      "application_bytes": 34896
+      "sha256": "6277d71f019d96f4567a0ad08e2c3730616613a18a81e3df35cedbd147b477c8",
+      "bytes": 73216,
+      "application_bytes": 36288
     }
   },
   "source_sha256": {
     "CMakeLists.txt": "1497de28c3b6d0adbb33f168651adbccaf799d5497194448734fc61635dbf855",
     "boards/greycat.h": "283a83861209ddacc18624fc0f66a1ea7a22b10f9f707312f288ef31ac478e81",
     "common.h": "61ca183cf8bb3bf9150b70b1aaecda797f3b36f39ef274aa4cf372fa1e0bb487",
-    "target.c": "b9449072c4127fe9624aa022298925abf318f7084f0a9a8517d641712a201125",
-    "reader.c": "3411960fff139c222c4d3409e6007844c3072b191d73b6dc3b58152617a7bfc8",
+    "target.c": "6876083e695979f4299aa85640061607eaec812e89bf6b1a9fe885cbc6e8f163",
+    "reader.c": "db988da6fa000c582cf844e0c0b20c08f6dfd3b30f7876fa0ea7ae6aa17f3c04",
     "uart_tests.c": "f840d45063ce925f984d1a9ffad957a72fa76abc65925fb4cc611b6a527f257c",
     "uart_tests.h": "cb7039379ba3605ed8b72f9b8986d18c0018df6370777398578e7508fd0ce4f2",
     "clock_diagnostics.c": "bec44b9c15e2564df7c33f2b8839eb01802c960c6319286b36541d60cfb1c55c",
@@ -38,13 +38,13 @@
     "audio/audio.h": "efe6f550863dc7160e617499324451aababfb1e5112eaceda51dedcafa15b83a",
     "audio/meow_samples.h": "02fc7932ede58bee9def33e2dc5b26483b8f5a4ac2e60edab4a1dc567a53f0b7",
     "audio/wav_to_samples.py": "9c4a12bc6033e344e219a8899b0cb9a017706d91e0e13db8bbac3fc0b553bb75",
-    "host/greycat.py": "da0438c16db0f88277eb5dab53d854f46b5685af349146a4dc78115554493a3c",
+    "host/greycat.py": "b9a69180e30912a06b02c5c17b512f21c4d3c7f66d6a444039cd4eccf6773cbb",
     "audio/speech.c": "c4bc2c853eaadc0580a26cb997741a34e48ec5a49a94d3bb7a7ce7c9c3396d7c",
     "audio/speech.h": "6d4572ab4c3ce949c43d4676cb1b1889ad65d3688ae97f6ec60f0fb09e01d049",
     "audio/third_party/rsynth.h": "9368a13b44b50bbcfd5ec10e82bf0472fafecc74f6c07740abfa702d7bd3f726",
-    "reader_tools.c": "a461e6c891a2cf4cde8e0f741dc3d44eac958e233c0268b01ec8190c8f422aea",
-    "reader_tools.h": "d13aa0d3c0e0b919ccd3715a7009165b26c0c352024b1026b16d696d7440d2f4"
+    "reader_tools.c": "c1338ad4f46414356c2e04ae0d16790c8530e195bea66bcd7712c8e25f041767",
+    "reader_tools.h": "b5860093498ae99503960e4ec632a1c954021a98c9d13243661050334a7764ef"
   },
-  "training_record_flash_offset": 83576,
-  "training_record_flash_offset_hex": "0x14678"
+  "training_record_flash_offset": 86068,
+  "training_record_flash_offset_hex": "0x15034"
 }

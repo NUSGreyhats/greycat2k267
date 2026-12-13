@@ -30,7 +30,7 @@ int main(void)
         if (exit || reader_tools_poll())
         {
             reader_tools_enter(READER_COMMAND);
-            printf("OK COMMAND\r\n");
+            printf("OK COMMAND\r\n> ");
         }
         tight_loop_contents();
     }

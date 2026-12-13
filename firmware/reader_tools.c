@@ -45,6 +45,11 @@ static char command_line[128];
 static uint command_length;
 static bool command_overflow;
 static int paired_ending;
+static bool echo_enabled = true;
+static bool console_connected;
+
+bool reader_tools_echo_enabled(void) { return echo_enabled; }
+void reader_tools_set_echo(bool enabled) { echo_enabled = enabled; }
 
 static void reset_queues(void)
 {
@@ -273,11 +278,41 @@ static bool handle_command(char *command_line)
         printf("OK READER\r\n");
     else if (!strcmp(command_name, "EXIT"))
         return true;
+    else if (!strcmp(command_name, "ECHO"))
+    {
+        char *value = strtok_r(NULL, " ", &context);
+        if (!value || (strcmp(value, "ON") && strcmp(value, "OFF")) ||
+            strtok_r(NULL, " ", &context))
+            printf("ERR use ECHO ON or ECHO OFF\r\n");
+        else
+        {
+            echo_enabled = !strcmp(value, "ON");
+            printf("OK ECHO %s\r\n", echo_enabled ? "ON" : "OFF");
+        }
+    }
     else if (!strcmp(command_name, "HELP"))
-        printf(VERSION
-               " READER\r\nHELP | STATUS | AUTO | ERRORS | UART <baud> | ARM | RELEASE | ID | READ "
-               "<offset> <length> | BRIDGE | EXIT\r\nARM only with target held RESET and checked "
-               "3.3V wiring. No erase/write commands.\r\n");
+        printf("\r\n=== GreyCat Reader Help ===\r\n"
+               "\r\nUART ADAPTER\r\n"
+               "  BRIDGE           Forward USB <-> UART: GP4 TX / GP5 RX\r\n"
+               "                   Ctrl-] or MODE leaves the bridge.\r\n"
+               "  AUTO             Follow terminal baud and framing settings\r\n"
+               "  UART <baud>      Set manual baud at 8N1 (300-1000000)\r\n"
+               "  ERRORS           Show UART receive errors and queue drops\r\n"
+               "\r\nEXTERNAL FLASH - READ ONLY\r\n"
+               "  ARM              Enable the external SPI flash interface\r\n"
+               "  ID               Read the flash identification\r\n"
+               "  READ <off> <len>  Read bytes; use decimal or 0x hexadecimal\r\n"
+               "  RELEASE          Return flash signals to inputs\r\n"
+               "                   Hold the other target in RESET while armed.\r\n"
+               "                   Check 3.3V wiring and shared ground first.\r\n"
+               "                   No write or erase commands are provided.\r\n"
+               "\r\nCONSOLE\r\n"
+               "  STATUS           Show UART settings and flash armed state\r\n"
+               "  HELP             Show this help\r\n"
+               "  ECHO ON|OFF      Show/hide typed commands (default ON)\r\n"
+               "  EXIT             Leave the reader session\r\n"
+               "\r\nOn the combined badge, EXIT or MODE returns to the badge console.\r\n"
+               "Use uppercase commands and press Enter.\r\n");
     else if (!strcmp(command_name, "STATUS"))
         printf("READER 1.1 SPI1 100000 MODE0 CS%u CLK%u MOSI%u MISO%u ARMED=%u UART1 TX4 RX5 %lu "
                "%u%c%u AUTO=%u SUPPORTED=%u RXERR=%lu RXDROP=%lu TXDROP=%lu\r\n",
@@ -430,6 +465,7 @@ static void poll_read(void)
         {
             reading = false;
             leds(false, true);
+            printf("> ");
         }
     }
 }
@@ -477,6 +513,7 @@ void reader_tools_enter(ReaderState next)
     command_overflow = false;
     paired_ending = 0;
     state = next;
+    console_connected = stdio_usb_connected();
     usb_settings_seen = false;
     leds(false, false);
     if (next == READER_BRIDGE)
@@ -490,7 +527,7 @@ void reader_tools_enter(ReaderState next)
 
 void reader_tools_command_ending(int byte)
 {
-    if (state == READER_BRIDGE)
+    if (state != READER_OFF)
         paired_ending = byte == '\r' ? '\n' : '\r';
 }
 
@@ -532,6 +569,9 @@ bool reader_tools_poll(void)
         return false;
     if (!stdio_usb_connected())
     {
+        console_connected = false;
+        echo_enabled = true;
+        paired_ending = 0;
         reading = false;
         release_flash_interface();
         uint32_t saved = save_and_disable_interrupts();
@@ -540,6 +580,12 @@ bool reader_tools_poll(void)
         command_length = 0;
         command_overflow = false;
         return false;
+    }
+    if (!console_connected)
+    {
+        console_connected = true;
+        if (state == READER_COMMAND)
+            printf("> ");
     }
     if (reading)
     {
@@ -584,11 +630,15 @@ bool reader_tools_poll(void)
         }
         else if (byte == 0x1d)
         {
+            if (echo_enabled && command_length)
+                printf("\r\n");
             command_length = 0;
             command_overflow = false;
         }
         else if (byte == '\r' || byte == '\n')
         {
+            if (echo_enabled)
+                printf("\r\n");
             bool exit = false;
             if (command_overflow)
                 printf("ERR line too long\r\n");
@@ -596,20 +646,35 @@ bool reader_tools_poll(void)
             {
                 command_line[command_length] = 0;
                 exit = handle_command(command_line);
-                reader_tools_command_ending(byte);
             }
+            reader_tools_command_ending(byte);
             command_length = 0;
             command_overflow = false;
             if (exit)
                 return true;
+            if (state == READER_COMMAND && !reading)
+                printf("> ");
             // CRLF after BRIDGE is a line ending, not a target command byte.
             if (state != READER_COMMAND || reading)
                 break;
         }
+        else if (byte == 8 || byte == 127)
+        {
+            if (command_length)
+            {
+                command_length--;
+                if (echo_enabled)
+                    printf("\b \b");
+            }
+        }
         else if (byte >= 32 && byte < 127)
         {
             if (command_length < sizeof command_line - 1)
+            {
                 command_line[command_length++] = (char)byte;
+                if (echo_enabled)
+                    printf("%c", byte);
+            }
             else
                 command_overflow = true;
         }
