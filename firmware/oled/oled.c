@@ -50,6 +50,7 @@ static bool portrait = true;
 
 // Written by core 1, read by core 0.
 static volatile bool panel_present = false;
+static volatile bool initial_probe_complete = false;
 static volatile uint32_t connect_attempts, connect_successes, frames_sent, frame_failures;
 static volatile int last_error;
 // Requests from core 0, carried out by core 1 so only core 1 touches I2C.
@@ -205,12 +206,14 @@ static void oled_worker(void)
         }
         if (!panel_present)
         {
-            if (connect_panel())
+            bool connected = connect_panel();
+            if (connected)
             {
                 panel_present = true;
                 failures = 0;
             }
-            else
+            initial_probe_complete = true;
+            if (!connected)
             {
                 busy_wait_ms(RETRY_INTERVAL_MS);
             }
@@ -241,6 +244,14 @@ bool oled_init(void)
 
 bool oled_present(void)
 {
+    return panel_present;
+}
+
+bool oled_wait_for_initial_probe(uint32_t timeout_ms)
+{
+    absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
+    while (!initial_probe_complete && !panel_present && !time_reached(deadline))
+        sleep_ms(1);
     return panel_present;
 }
 

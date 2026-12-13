@@ -9,14 +9,23 @@ Top button is MODE. Bottom-left is A. Bottom-right is B.
 Press MODE and count the eye blinks. The count tells you the mode you have just entered.
 
 - 1 blink: LED pet.
-- 2 blinks: UART lab.
-- 3 blinks: Reaction game.
-- 4 blinks: Memory game.
+- 2 blinks: Reaction game.
+- 3 blinks: Memory game.
+- 4 blinks: UART lab.
 - 5 blinks: Menu.
 
-The order loops. After reset, the target starts directly in UART lab test 1 without a mode announcement. Pressing MODE from there enters Reaction and gives 3 blinks.
+The order loops. After reset, the target opens Menu when an OLED is detected, or UART lab test 1 without one. Startup does not blink a mode announcement. Pressing MODE from UART lab enters Menu and gives 5 blinks.
 
-The steady eye indication inside UART lab is separate: test 1 both off, test 2 left on, test 3 right on. A repeats the message; B changes test.
+In the console, enter `mode pet`, `mode reaction`, `mode memory`, `mode uart`, or
+`mode menu` to select an application directly. Mode names are case-insensitive;
+`mode LED pet` and `mode UART lab` also work. Bare `mode` still cycles to the next
+application. Selecting a mode runs its normal entry/reset behaviour, including
+when selecting the current mode. An invalid name prints usage and keeps the
+current mode.
+
+In Menu, both eyes breathe together: one second fading up, one second fading
+down. Pong overrides this with its alternating pattern. UART lab leaves the
+LEDs off; its selected test is shown on the OLED or USB `status`. A repeats the message; B changes test.
 
 ## Read instructions and scores
 
@@ -44,11 +53,19 @@ never adds local echo, and physical UART commands are not echoed by the badge.
 
 ## LED pet
 
-The cat does a little left/right wink every 4 seconds. Hold A to keep the left eye lit, or B to keep the right eye lit. Press A and B together and the cat meows on the buzzer. There is no score.
+Press A or B to light its matching eye immediately while held. Hold for one
+second to toggle that eye's persistent latch; holding longer toggles only once.
+A short press goes dark on release unless already latched. To unlatch, hold for
+one second again: the eye stays lit while pressed, then goes dark on release.
+The settings survive mode changes until reset. Both eyes start off.
+
+Press A and B together to meow. That gesture cancels pending LED toggles until
+the buttons are released, so a long meow gesture does not change the latches.
+Buttons held while entering LED pet are also ignored until released.
 
 ## Reaction game
 
-1. Enter the mode with 3 blinks.
+1. Enter the mode with 2 blinks.
 2. Press and release A. Both eyes turn off.
 3. Wait. After a random 1.5 to just under 4 seconds, both eyes light up.
 4. Press B as quickly as you can.
@@ -58,7 +75,7 @@ Pressing B before the eyes light up loses the round. Waiting over 10 seconds aft
 
 ## Memory game
 
-1. Enter the mode with 4 blinks.
+1. Enter the mode with 3 blinks.
 2. Press and release A to start.
 3. Watch the eye sequence, then wait for it to finish.
 4. Repeat it: A for left, B for right. Release the button between presses.
@@ -68,17 +85,27 @@ A wrong button, or pressing both together, ends the game. The console prints how
 
 ## Menu
 
-The menu is the MicroPython demo's menu, ported to this firmware. It is easiest to use with the optional OLED fitted. Without a display, the LED items still work, and the selected item and Pong scores are printed on the target USB console.
+The menu launches all other applications and both reader tools, and retains the
+MicroPython demo's Pong and display utilities. The selected item and Pong scores
+are also printed on the USB console. LED toggles live in LED pet, so there are no
+separate D3/D4 menu entries.
 
-1. Enter the mode with 5 blinks.
+1. With an OLED, Menu opens after the startup welcome splash. You can also enter
+   it with `mode menu` or the 5-blink mode.
 2. A moves to the next item and B selects it:
-   - LED D3 / LED D4 toggle that eye.
+   - LED pet, Reaction, Memory, and UART lab switch to that application.
+   - UART bridge and Flash reader enter the corresponding tool.
    - Pong starts a game against the badge.
    - Rotate switches the display between portrait and landscape.
-   - Image shows a smiley.
-3. Pong: hold A to move your paddle down and B to move it up. First to 5 wins. Hold A and B together to return to the menu.
-4. On the Pong result screen and the image, B returns to the menu.
+   - Image loops the supplied GreyCat animation in monochrome outline style.
+3. Pong: hold A to move your paddle down and B to move it up. First to 5 wins. The left/right LEDs alternate every 0.5 seconds while playing
+   and resume Menu's breathing pattern when the game ends or is exited. Hold A and B together to return
+   to the menu.
+4. On the Pong result screen and the animation, B returns to the menu. Selecting
+   Image again restarts the animation. Its original loop is 11 frames / 460 ms.
 
+The list scrolls and uses shorter labels in portrait. Ctrl+] or MODE leaves the
+bridge; EXIT or MODE leaves flash tools. Both return to Menu when launched there.
 MODE leaves the menu at any point.
 
 ## OLED

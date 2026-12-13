@@ -64,7 +64,7 @@ static void draw_pet(const DisplayView *view)
     title("PET");
     draw_eye(width / 4, view->eye_a, "A");
     draw_eye(3 * width / 4, view->eye_b, "B");
-    line(3, "hold A/B");
+    line(3, "1s:latch");
 }
 
 static void draw_uart_lab(const DisplayView *view)

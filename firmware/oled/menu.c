@@ -1,10 +1,16 @@
 /*
- * Menu mode: a C port of the menu, Pong and smiley from
- * firmware-micropython/main.py. See menu.h for the controls.
+ * Application launcher, Pong and display utilities.
+ * See menu.h for the controls.
  */
+#ifdef MENU_TEST
+#include "../tests/menu_fake.h"
+#else
 #include "common.h"
 #include "oled.h"
+#endif
 #include "menu.h"
+#include "menu_image.h"
+#include "../led_effects.h"
 
 #define MASK_A 1u
 #define MASK_B 2u
@@ -19,20 +25,34 @@ typedef enum
 
 typedef enum
 {
-    ITEM_D3,
-    ITEM_D4,
+    ITEM_PET,
+    ITEM_REACTION,
+    ITEM_MEMORY,
+    ITEM_UART,
+    ITEM_BRIDGE,
+    ITEM_READER,
     ITEM_PONG,
     ITEM_ROTATE,
     ITEM_IMAGE,
     ITEM_COUNT
 } MenuItem;
 
-static const char *const item_names[ITEM_COUNT] = {"LED D3", "LED D4", "Pong", "Rotate", "Image"};
+static const char *const item_names[ITEM_COUNT] = {
+    "LED pet", "Reaction", "Memory", "UART lab", "UART bridge", "Flash reader",
+    "Pong", "Rotate", "Image"
+};
+static const char *const short_names[ITEM_COUNT] = {
+    "Pet", "React", "Memory", "UART", "Bridge", "Flash",
+    "Pong", "Rotate", "Image"
+};
+static MenuAction pending_action;
+static uint image_frame;
+static uint64_t image_started_us;
+static uint64_t menu_started_us;
 
 static MenuScreen screen = SCREEN_LIST;
 static uint selected_item = 0;
 static uint first_visible_item = 0;
-static bool d3_on = false, d4_on = false;
 static uint32_t screen_revision = 0;
 
 // Pong constants and state, as in main.py.
@@ -46,7 +66,7 @@ static int player_y, computer_y;
 static int ball_x, ball_y, ball_dx, ball_dy;
 static int player_score, computer_score;
 static bool player_won;
-static uint64_t last_game_update_us;
+static uint64_t last_game_update_us, pong_started_us;
 static uint32_t random_state = 0x9e3779b9u;
 
 static void screen_changed(void)
@@ -64,13 +84,6 @@ static uint32_t next_random(void)
     return random_state;
 }
 
-// D3 is GP29 (LED_A) and D4 is GP1 (LED_B), the names on the PCB.
-static void apply_leds(void)
-{
-    gpio_put(LED_A, d3_on);
-    gpio_put(LED_B, d4_on);
-}
-
 static void reset_ball(int direction)
 {
     ball_x = oled_width() / 2;
@@ -85,6 +98,7 @@ static void start_game(uint64_t now_us)
     player_score = computer_score = 0;
     reset_ball(-1);
     last_game_update_us = now_us;
+    pong_started_us = now_us;
     printf("Pong started. Hold A/B to move, A+B to quit.\r\n");
 }
 
@@ -95,6 +109,7 @@ static int clamp(int value, int low, int high)
 
 static void end_game(bool won)
 {
+    leds(false, false);
     player_won = won;
     screen = SCREEN_GAME_OVER;
     printf("Pong: %s %d - %d. B for menu.\r\n", won ? "you win" : "CPU wins", player_score,
@@ -182,15 +197,23 @@ static void select_item(uint64_t now_us)
 {
     switch (selected_item)
     {
-    case ITEM_D3:
-        d3_on = !d3_on;
-        apply_leds();
-        printf("Menu: D3 %s\r\n", d3_on ? "on" : "off");
+    case ITEM_PET:
+        pending_action = MENU_ACTION_PET;
         break;
-    case ITEM_D4:
-        d4_on = !d4_on;
-        apply_leds();
-        printf("Menu: D4 %s\r\n", d4_on ? "on" : "off");
+    case ITEM_UART:
+        pending_action = MENU_ACTION_UART;
+        break;
+    case ITEM_REACTION:
+        pending_action = MENU_ACTION_REACTION;
+        break;
+    case ITEM_MEMORY:
+        pending_action = MENU_ACTION_MEMORY;
+        break;
+    case ITEM_BRIDGE:
+        pending_action = MENU_ACTION_BRIDGE;
+        break;
+    case ITEM_READER:
+        pending_action = MENU_ACTION_READER;
         break;
     case ITEM_PONG:
         start_game(now_us);
@@ -202,8 +225,10 @@ static void select_item(uint64_t now_us)
         printf("Menu: display %s\r\n", oled_is_portrait() ? "portrait" : "landscape");
         break;
     case ITEM_IMAGE:
+        image_frame = 0;
+        image_started_us = now_us;
         screen = SCREEN_IMAGE;
-        printf("Menu: image. B for menu.\r\n");
+        printf("Menu: animated image. B for menu.\r\n");
         break;
     default:
         break;
@@ -213,10 +238,19 @@ static void select_item(uint64_t now_us)
 
 void menu_enter(void)
 {
+    menu_started_us = time_us_64();
+    pending_action = MENU_ACTION_NONE;
     screen = SCREEN_LIST;
-    apply_leds();
+    leds(false, false);
     screen_changed();
     printf("Menu: A next item, B select. Now: %s\r\n", item_names[selected_item]);
+}
+
+MenuAction menu_take_action(void)
+{
+    MenuAction action = pending_action;
+    pending_action = MENU_ACTION_NONE;
+    return action;
 }
 
 void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
@@ -239,24 +273,52 @@ void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
         if ((held_buttons & (MASK_A | MASK_B)) == (MASK_A | MASK_B))
         {
             screen = SCREEN_LIST;
+            leds(false, false);
             printf("Pong stopped.\r\n");
             screen_changed();
         }
-        else if (now_us - last_game_update_us >= GAME_INTERVAL_US)
+        else
         {
-            last_game_update_us = now_us;
-            update_game(held_buttons);
-            screen_changed();
+            bool left = led_pong_left(now_us >= pong_started_us ? now_us - pong_started_us : 0);
+            leds(!left, left); // Physical left is LED_B; physical right is LED_A.
+            if (now_us - last_game_update_us >= GAME_INTERVAL_US)
+            {
+                last_game_update_us = now_us;
+                update_game(held_buttons);
+                screen_changed();
+            }
         }
         break;
-    case SCREEN_GAME_OVER:
     case SCREEN_IMAGE:
+        if (!(pressed_buttons & MASK_B))
+        {
+            // Use elapsed time so command handling never causes timing drift.
+            uint32_t phase = (uint32_t)(((now_us - image_started_us) / 1000u) % MENU_IMAGE_CYCLE_MS);
+            uint frame = 0;
+            while (frame + 1 < MENU_IMAGE_FRAME_COUNT && phase >= menu_image_duration_ms[frame])
+                phase -= menu_image_duration_ms[frame++];
+            if (frame != image_frame)
+            {
+                image_frame = frame;
+                screen_changed();
+            }
+            break;
+        }
+        // B leaves the animation, just as it leaves the game result screen.
+        /* fall through */
+    case SCREEN_GAME_OVER:
         if (pressed_buttons & MASK_B)
         {
             screen = SCREEN_LIST;
             screen_changed();
         }
         break;
+    }
+    if (screen != SCREEN_PONG && pending_action == MENU_ACTION_NONE)
+    {
+        uint8_t level = led_breath_level(now_us >= menu_started_us ? now_us - menu_started_us : 0);
+        led_brightness(LED_B, level);
+        led_brightness(LED_A, level);
     }
 }
 
@@ -283,12 +345,7 @@ static void draw_list(void)
         int y = 15 + (int)(row * row_height);
         if (index == selected_item)
             oled_text(">", 0, y);
-        if (index == ITEM_D3)
-            oled_text(d3_on ? "D3:ON" : "D3:OFF", 10, y);
-        else if (index == ITEM_D4)
-            oled_text(d4_on ? "D4:ON" : "D4:OFF", 10, y);
-        else
-            oled_text(item_names[index], 10, y);
+        oled_text(oled_is_portrait() ? short_names[index] : item_names[index], 10, y);
     }
 }
 
@@ -314,23 +371,15 @@ static void draw_game_over(void)
     oled_text("B: menu", 0, 32);
 }
 
-// Smiley from main.py draw_image(), centred on the canvas.
+// Supplied GIF, preconverted to monochrome and centred in either orientation.
 static void draw_image(void)
 {
-    int cx = oled_width() / 2, cy = oled_height() / 2;
-    oled_line(cx - 12, cy - 20, cx + 12, cy - 20, true);
-    oled_line(cx - 12, cy + 20, cx + 12, cy + 20, true);
-    oled_line(cx - 12, cy - 20, cx - 20, cy - 12, true);
-    oled_line(cx + 12, cy - 20, cx + 20, cy - 12, true);
-    oled_line(cx - 20, cy - 12, cx - 20, cy + 12, true);
-    oled_line(cx + 20, cy - 12, cx + 20, cy + 12, true);
-    oled_line(cx - 20, cy + 12, cx - 12, cy + 20, true);
-    oled_line(cx + 20, cy + 12, cx + 12, cy + 20, true);
-    oled_fill_rect(cx - 10, cy - 8, 4, 5, true);
-    oled_fill_rect(cx + 6, cy - 8, 4, 5, true);
-    oled_line(cx - 10, cy + 7, cx - 6, cy + 11, true);
-    oled_line(cx - 6, cy + 11, cx + 6, cy + 11, true);
-    oled_line(cx + 6, cy + 11, cx + 10, cy + 7, true);
+    int left = (oled_width() - MENU_IMAGE_WIDTH) / 2;
+    int top = (oled_height() - MENU_IMAGE_HEIGHT) / 2;
+    for (int y = 0; y < MENU_IMAGE_HEIGHT; ++y)
+        for (int x = 0; x < MENU_IMAGE_WIDTH; ++x)
+            if (menu_image_frames[image_frame][y * MENU_IMAGE_STRIDE + x / 8] & (0x80u >> (x % 8)))
+                oled_pixel(left + x, top + y, true);
 }
 
 void menu_draw(void)

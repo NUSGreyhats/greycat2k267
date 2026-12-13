@@ -52,6 +52,30 @@ static inline void board_init(void)
 }
 static inline void leds(bool a, bool b)
 {
+    // Reclaim the pins after a PWM effect when a mode needs steady levels.
+    gpio_set_function(LED_A, GPIO_FUNC_SIO);
+    gpio_set_function(LED_B, GPIO_FUNC_SIO);
     gpio_put(LED_A, a);
     gpio_put(LED_B, b);
+}
+
+static inline void led_brightness(uint pin, uint8_t level)
+{
+    if (level == 0 || level == 255)
+    {
+        gpio_set_function(pin, GPIO_FUNC_SIO);
+        gpio_put(pin, level != 0);
+        return;
+    }
+    if (gpio_get_function(pin) != GPIO_FUNC_PWM)
+    {
+        pwm_config config = pwm_get_default_config();
+        pwm_config_set_wrap(&config, 255);
+        pwm_config_set_clkdiv(&config, 64.0f); // About 9 kHz at the normal clock.
+        pwm_init(pwm_gpio_to_slice_num(pin), &config, true);
+        pwm_set_gpio_level(pin, level);
+        gpio_set_function(pin, GPIO_FUNC_PWM);
+    }
+    else
+        pwm_set_gpio_level(pin, level);
 }

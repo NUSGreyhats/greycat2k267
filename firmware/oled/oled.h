@@ -8,7 +8,7 @@
  * within one frame. Core 0 only draws into a RAM framebuffer and publishes it
  * with oled_request_frame(); it never waits for I2C.
  *
- * The badge must behave exactly the same without a display: a missing panel
+ * All applications work without a display: a missing panel
  * only makes oled_present() false, and core 1 re-checks every 2 s, so a
  * display plugged in later starts working without a reset.
  *
@@ -22,6 +22,8 @@
 bool oled_init(void);
 
 bool oled_present(void);
+// Startup-only bounded wait; true when the first probe finds a panel.
+bool oled_wait_for_initial_probe(uint32_t timeout_ms);
 
 // Publish the current framebuffer; core 1 sends it from its next frame on.
 void oled_request_frame(void);

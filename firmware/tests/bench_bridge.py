@@ -25,6 +25,17 @@ def run(port):
         assert request(connection, "READ 0 0").startswith("ERR range")
         assert request(connection, "READ 0 32").startswith("ERR need ARM")
         assert request(connection, "EXIT") == "OK CONSOLE"
+        # OLED-equipped badges now boot into Menu. Select the lab explicitly
+        # so the restoration assertions below have a known starting mode.
+        connection.write(b"mode uart\n")
+        connection.flush()
+        selected = bytearray()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            selected.extend(connection.read(4096))
+            if b"Application: UART lab\r\n" in selected and selected.endswith(b"\r\n> "):
+                break
+        assert b"Application: UART lab\r\n" in selected, selected
         cases = [(9600, 8, "N", 1, 2040), (38400, 7, "E", 1, 4064),
                  (115200, 8, "O", 2, 16320), (1000000, 8, "N", 1, 32640)]
         for baud, bits, parity, stops, length in cases:

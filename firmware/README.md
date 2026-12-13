@@ -16,7 +16,7 @@ The UART lesson is in `UART_LAB.md`; tool behaviour is described below.
 ## Flash and select a role
 
 The same `release/greycat-target.uf2` can be flashed to both badges. Normal
-startup runs UART lab test 1, with OLED/games/audio available. On the badge used
+startup opens Menu when the OLED is detected, or UART lab test 1 without an OLED. On the badge used
 as the adapter, hold **MODE+A+B while powering on or resetting**, then release
 all three buttons. A stable 25 ms chord starts the bridge without a splash,
 startup meow, or USB banner. The selected role is not saved across resets.
@@ -64,18 +64,27 @@ flash. The other target must remain held in reset during extraction.
 
 ## Buttons, UART tests and games
 
-TARGET now starts in UART lab mode. See `UART_LAB.md` for the complete exercise and facilitator answers.
+With an OLED, TARGET starts in Menu after the welcome splash. Without one, it
+starts in UART lab test 1. Select UART lab from the menu or type `mode uart` for
+the exercises in `UART_LAB.md`.
 
 - A = bottom-left button, SW2, GP19 (viewed from the button side with MODE above). In UART mode it repeats the current transmission.
 - B = bottom-right button, SW6, GP20. In UART mode it selects the next of three tests.
-- MODE = top button, SW7, GP21. It cycles LED pet -> UART lab -> reaction -> memory -> menu -> LED pet. One/two/three/four/five blinks identify those modes respectively. Reset starts directly in UART lab, without a mode blink announcement.
+- MODE = top button, SW7, GP21. It cycles LED pet -> reaction -> memory -> UART lab -> menu -> LED pet. One/two/three/four/five blinks identify those modes respectively. Reset opens Menu with an OLED, or UART lab without one, without a mode blink announcement.
 - Eye paired with A/left = D4, GP1. Eye paired with B/right = D3, GP29. The target swaps the original physical LED order in set_eyes().
 
 The three tests use 9600/8N1, 38400/7E1 and 115200/8O2. They repeat every two seconds. Participants work in pairs using TARGET and READER, and change PuTTY settings on READER USB to recover messages. Only the facilitator needs an AD3 to demonstrate the GP4 waveform on the shared screen. No fixed-baud debug banner is mixed into the exercise signal.
 
-The optional LED pet, reaction game and memory game remain available. In pet mode hold A/B to light the eyes. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
+The optional LED pet, reaction game and memory game remain available. In pet mode, pressing A/B lights the matching eye; holding for one second
+toggles its persistent latch. Menu makes both eyes fade together over a
+two-second cycle; UART lab leaves them off. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
 
-Menu mode (five blinks) is the MicroPython demo's menu ported to C: LED D3, LED D4, Pong, Rotate and Image. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. B leaves Image and the Pong result screen. MODE always leaves the menu.
+Menu mode (five blinks) lists LED pet, Reaction, Memory, UART lab, UART bridge,
+and Flash reader, followed by Pong, Rotate and Image. Labels are
+shortened in portrait so every item fits, and the list scrolls as needed.
+Selecting an application uses its normal mode-entry behaviour; returning from a
+reader tool returns to Menu. Startup waits up to 500 ms for the initial OLED
+probe. Connecting a display later does not change the active application. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. During Pong the eyes alternate every 0.5 seconds. B leaves Image and the Pong result screen. MODE always leaves the menu.
 
 The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. In normal badge startup it meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
 
@@ -240,7 +249,7 @@ Two startup hooks save raw clock-control and QMI registers immediately before an
 
 ## What to test next
 
-1. UART first: use the current target's default test 1, probe GP4 / J6 pad 10 with the AD3, and decode the single byte. Press B to move through all three tests and record the actual settings/messages. See UART_LAB.md.
+1. UART first: select UART lab (`mode uart`) and use test 1, probe GP4 / J6 pad 10 with the AD3, and decode the single byte. Press B to move through all three tests and record the actual settings/messages. See UART_LAB.md.
 2. Verify two-badge UART in PuTTY: connect target TX to reader RX and common ground, set flow control to None, and verify baud/data/parity/stop settings all reach READER. Recover all three messages and save a transcript. Use STATUS after Ctrl+] for receiver diagnostics; reset READER to return to automatic bridge mode.
 3. Flash extraction: hold the target MCU in reset, verify flash identity through the prepared harness, then obtain two matching region reads. Resolve the flash protocol/reset procedure if identity fails. A running badge's own QSPI trace is passive observation, not an external dump.
 4. Save real wiring photos, UART traces/logs and the verified dump, then update the slide placeholders.

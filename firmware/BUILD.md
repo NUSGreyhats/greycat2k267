@@ -98,3 +98,45 @@ On 13 December 2026, the connected badge passed 55,064 bytes across 9600/8N1,
 The OLED reported zero failed frames and UART lab settings were restored after
 each bridge exit. This internal loopback result does not verify external wiring,
 physical button operation, or external flash extraction.
+
+
+## Menu selection checks
+
+The OLED worker reports completion of its initial probe. Normal startup waits
+at most 500 ms, choosing Menu for a detected display and UART lab otherwise.
+The three-button bridge boot bypasses this selection. Later OLED connection
+never changes the active mode. The menu returns one-shot application/tool actions
+to the main loop, which performs the same transitions as the console commands.
+
+Run the menu model from the repository root:
+
+```powershell
+gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/led_effects.c firmware/tests/test_menu.c -o "$env:TEMP/test-menu.exe"
+& "$env:TEMP/test-menu.exe"
+```
+
+It covers all six launch actions, single consumption, wraparound/scrolling,
+portrait/landscape label bounds, and the Pong/Rotate/Image actions and half-second Pong LED alternation.
+Animation checks cover frame deadlines, wraparound, delayed updates, replay,
+and centred drawing in both orientations. See `oled/assets/README.md` to
+regenerate the Image menu's preconverted GIF frames; no runtime decoder is used.
+
+
+## LED effects
+
+The OLED menu lists LED pet, Reaction, Memory, UART lab, then UART bridge.
+The MODE cycle follows the four applications in that order, then Menu. `led_effects.c`
+contains the independent pet latches and nonblocking timing calculations. LED
+pet lights held eyes immediately and waits one second before toggling a latch; meow gestures and buttons
+held during entry are suppressed until release. Menu uses hardware PWM on
+both LED pins for a smooth 2 s breath, except while Pong alternates the eyes.
+UART lab leaves the LEDs off. Steady LED output reclaims the pins as
+GPIO, keeping reaction/memory games and reader indicators independent of PWM.
+Pong alternates the physical left/right eyes every 500 ms; Menu breathing resumes
+on exit or the result screen.
+The LED PWM slices are distinct from the GP25 audio PWM slice.
+
+```powershell
+gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/led_effects.c firmware/tests/test_led_effects.c -o "$env:TEMP/test-led-effects.exe"
+& "$env:TEMP/test-led-effects.exe"
+```

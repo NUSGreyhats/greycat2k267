@@ -16,7 +16,7 @@ foreach(role target reader)
   target_compile_definitions(greycat_${role} PRIVATE PICO_ENABLE_USB_RESET_VIA_BAUD_RATE=0)
   pico_add_extra_outputs(greycat_${role})
 endforeach()
-target_sources(greycat_target PRIVATE uart_tests.c clock_diagnostics.c
+target_sources(greycat_target PRIVATE uart_tests.c clock_diagnostics.c led_effects.c
   oled/oled.c oled/display.c oled/menu.c audio/audio.c audio/speech.c)
 # Optional OLED support lives in oled/ and buzzer audio in audio/; the reader uses neither.
 target_include_directories(greycat_target PRIVATE ${CMAKE_CURRENT_LIST_DIR}/oled

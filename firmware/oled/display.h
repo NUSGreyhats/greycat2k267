@@ -14,9 +14,9 @@
 typedef enum
 {
     VIEW_PET,
-    VIEW_UART_LAB,
     VIEW_REACTION,
     VIEW_MEMORY,
+    VIEW_UART_LAB,
     VIEW_MENU
 } ViewMode;
 

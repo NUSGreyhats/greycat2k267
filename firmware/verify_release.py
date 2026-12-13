@@ -68,7 +68,9 @@ for role in ('target','reader'):
 for name in ('CMakeLists.txt','boards/greycat.h','common.h','target.c','reader.c','uart_tests.c','uart_tests.h','clock_diagnostics.c','clock_diagnostics.h','oled/oled.c','oled/oled.h','oled/display.c','oled/display.h','oled/menu.c','oled/menu.h','oled/font8x8.h','audio/audio.c','audio/audio.h','audio/meow_samples.h','audio/wav_to_samples.py','host/greycat.py'):
     manifest['source_sha256'][name]=hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
 for name in ('audio/speech.c', 'audio/speech.h', 'audio/third_party/rsynth.h',
-             'reader_tools.c', 'reader_tools.h'):
+             'reader_tools.c', 'reader_tools.h', 'oled/menu_image.h',
+             'oled/image_to_bitmap.py', 'oled/assets/greycat67.gif',
+             'led_effects.c', 'led_effects.h'):
     manifest['source_sha256'][name] = hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
 (ROOT/'release'/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print('PASS: both UF2 payloads match their compiled binaries; RP2350 packaging and embedded exercise data verified.')
