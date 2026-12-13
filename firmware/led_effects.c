@@ -58,3 +58,8 @@ bool led_pong_left(uint64_t elapsed_us)
 {
     return ((elapsed_us / 500000) & 1u) == 0;
 }
+
+uint8_t led_reaction_pattern(uint64_t elapsed_us)
+{
+    return elapsed_us % 1000000 < 100000 ? 3 : 0;
+}

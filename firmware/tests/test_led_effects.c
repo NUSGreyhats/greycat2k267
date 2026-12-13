@@ -65,6 +65,9 @@ int main(void)
     assert(led_pong_left(0) && led_pong_left(499999));
     assert(!led_pong_left(500000) && !led_pong_left(999999));
     assert(led_pong_left(1000000));
-    puts("PASS: momentary eyes, one-second latches, release/re-entry, meow suppression, breathing and 500 ms alternation");
+    assert(led_reaction_pattern(0) == 3 && led_reaction_pattern(99999) == 3);
+    assert(led_reaction_pattern(100000) == 0 && led_reaction_pattern(999999) == 0);
+    assert(led_reaction_pattern(1000000) == 3);
+    puts("PASS: momentary eyes, one-second latches, meow suppression, breathing, Pong alternation and idle patterns");
     return 0;
 }

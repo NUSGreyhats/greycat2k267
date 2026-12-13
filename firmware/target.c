@@ -8,14 +8,15 @@
 #include "display.h"
 #include "menu.h"
 #include "audio.h"
+#include "feedback.h"
 #include "reader_tools.h"
 #include "led_effects.h"
 
 /*
- * TARGET application. MODE cycles through five named application modes.
+ * TARGET application. MODE cycles through the named application modes.
  * In the UART lab, A repeats the current test and B selects the next test.
  * Game/debug output stays on USB so the UART waveform contains only the test.
- * The OLED is optional: without one, everything except the screen still works.
+ * The OLED is optional; the menu requires a connected display.
  */
 
 typedef enum
@@ -25,6 +26,8 @@ typedef enum
     MODE_MEMORY,
     MODE_UART_LAB,
     MODE_MENU,
+    MODE_NAME,
+    MODE_67,
     MODE_COUNT
 } BadgeMode;
 
@@ -76,9 +79,12 @@ static void print_message(const char *format, ...)
         printf("%s", text);
     }
 }
-static const char *const badge_mode_names[] = {"LED pet", "Reaction", "Memory", "UART lab", "Menu"};
+static const char *const badge_mode_names[] = {"LED pet", "Reaction", "Memory", "UART lab", "Menu", "Name", "67"};
 static LedPetState pet_leds;
-static BadgeMode current_mode = MODE_UART_LAB;
+static uint64_t pattern_started_us;
+static uint64_t memory_breath_cycle = UINT64_MAX;
+static bool memory_breath_left;
+static BadgeMode current_mode = MODE_NAME;
 static GameState game_state = GAME_IDLE;
 static uint best_reaction_ms = 99999;
 static uint memory_sequence[32];
@@ -141,7 +147,13 @@ static void print_usb_controls(void)
         break;
     case MODE_MENU:
         printf("  A: next item    B: select\r\n"
-               "  Pong: A down, B up; hold A+B to leave. B leaves Image/results.\r\n");
+               "  Pong: A down, B up; hold A+B to leave. B leaves 67/results.\r\n");
+        break;
+    case MODE_NAME:
+        printf("  B: open menu when OLED is connected\r\n");
+        break;
+    case MODE_67:
+        printf("  B: return to menu, or Name without OLED\r\n");
         break;
     default:
         break;
@@ -163,7 +175,7 @@ static void print_usb_help(void)
            "  status           Show current mode, OLED and audio state\r\n"
            "  info             Show badge and training-record information\r\n"
            "  mode             Switch to the next application\r\n"
-           "  mode <name>      Select pet, reaction, memory, uart, or menu\r\n"
+           "  mode <name>      Select pet, reaction, memory, uart, 67, menu, or name\r\n"
            "  reset            Reset the game state (does not reboot)\r\n"
            "  help             Show this help\r\n"
            "  echo on|off      Show/hide typed USB commands (default on)\r\n"
@@ -175,8 +187,6 @@ static void print_usb_help(void)
            "  reader           Open the external flash-reader console\r\n"
            "                   Use uppercase HELP there for reader commands.\r\n"
            "                   EXIT or MODE returns to this console.\r\n"
-           "  Startup shortcut: hold MODE+A+B, then release all three,\r\n"
-           "                    to start directly as a UART adapter.\r\n"
            "\r\nUART LAB\r\n"
            "  next             Select the next UART test\r\n"
            "  repeat           Transmit the current test again\r\n"
@@ -212,6 +222,11 @@ static void print_startup_message(void)
 
 static void select_mode(BadgeMode mode)
 {
+    if (mode == MODE_MENU && !oled_present())
+    {
+        print_message("Menu requires a connected OLED.\r\n");
+        return;
+    }
     current_mode = mode;
     if (mode == MODE_LED_PET)
         led_pet_enter(&pet_leds);
@@ -228,28 +243,34 @@ static void select_mode(BadgeMode mode)
         uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
     }
     reaction_note = memory_note = NOTE_NONE;
-    // One to five eye blinks identify pet/reaction/memory/UART/menu.
-    for (uint blink = 0; blink <= (uint)current_mode; blink++)
-    {
-        set_eyes(true, true);
-        sleep_ms(90);
-        set_eyes(false, false);
-        sleep_ms(120);
-    }
+    memory_breath_cycle = UINT64_MAX;
     if (current_mode == MODE_MENU)
         menu_enter();
+    else if (current_mode == MODE_67)
+        menu_enter_67(time_us_64());
+    pattern_started_us = time_us_64();
+    feedback_destination(mode == MODE_67 ? FEEDBACK_IMAGE : (FeedbackDestination)mode);
     print_usb_status();
     print_usb_controls();
 }
 
 static void select_next_mode(void)
 {
-    select_mode((BadgeMode)((current_mode + 1) % MODE_COUNT));
+    BadgeMode next;
+    if (current_mode == MODE_UART_LAB)
+        next = MODE_67;
+    else if (current_mode == MODE_67)
+        next = oled_present() ? MODE_MENU : MODE_NAME;
+    else if (current_mode == MODE_MENU || current_mode == MODE_NAME)
+        next = current_mode == MODE_MENU ? MODE_NAME : MODE_LED_PET;
+    else
+        next = (BadgeMode)(current_mode + 1);
+    select_mode(next);
 }
 
 static bool parse_mode_name(const char *text, BadgeMode *mode)
 {
-    static const char *const names[] = {"pet", "reaction", "memory", "uart", "menu"};
+    static const char *const names[] = {"pet", "reaction", "memory", "uart", "menu", "name", "67"};
     while (*text == ' ')
         ++text;
     size_t length = strlen(text);
@@ -277,6 +298,7 @@ static void enter_reader_tool(bool bridge)
 {
     game_state = GAME_IDLE;
     reaction_note = memory_note = NOTE_NONE;
+    feedback_suspend();
     reader_tools_enter(bridge ? READER_BRIDGE : READER_COMMAND);
     printf(bridge ? "OK BRIDGE; Ctrl-] or MODE exits\r\n" : "OK READER\r\n");
     stdio_flush();
@@ -302,7 +324,7 @@ static void handle_console_command(char *text)
                           "info           Show badge information\r\n"
                           "hint           Show the storage challenge hint\r\n"
                           "unlock <word>  Submit the recovered training value\r\n"
-                          "mode [name]    Next mode, or pet/reaction/memory/uart/menu\r\n"
+                          "mode [name]    Next mode, or pet/reaction/memory/uart/67/menu/name\r\n"
                           "reset          Reset the game state\r\n");
     }
     else if (!reply_to_uart && !strcmp(text, "clocks"))
@@ -337,6 +359,7 @@ static void handle_console_command(char *text)
     else if (!reply_to_uart && current_mode == MODE_UART_LAB && !strcmp(text, "next"))
     {
         uart_test_select(uart_test_current_index() + 1);
+        pattern_started_us = time_us_64();
         print_usb_status();
     }
     else if (!reply_to_uart && current_mode == MODE_UART_LAB && !strcmp(text, "repeat"))
@@ -370,7 +393,7 @@ static void handle_console_command(char *text)
         if (parse_mode_name(text + 5, &mode))
             select_mode(mode);
         else
-            print_message("Usage: mode <pet|reaction|memory|uart|menu>. "
+            print_message("Usage: mode <pet|reaction|memory|uart|67|menu|name>. "
                           "Bare mode selects the next application.\r\n");
     }
     else if (!strcmp(text, "reset"))
@@ -391,6 +414,7 @@ static void update_uart_lab(uint pressed_buttons, uint64_t now_us)
     if (pressed_buttons & BUTTON_B_MASK)
     {
         uart_test_select(uart_test_current_index() + 1);
+        pattern_started_us = now_us;
         print_usb_status();
     }
     else if (pressed_buttons & BUTTON_A_MASK)
@@ -398,7 +422,7 @@ static void update_uart_lab(uint pressed_buttons, uint64_t now_us)
         uart_test_transmit();
     }
     uart_test_update(now_us);
-    set_eyes(false, false);
+    set_eyes(true, true);
     return;
 }
 
@@ -460,6 +484,7 @@ static void update_memory_game(uint pressed_buttons, uint64_t now_us)
 {
     if (game_state == GAME_IDLE && (pressed_buttons & 1))
     {
+        set_eyes(false, false);
         sequence_length = 1;
         memory_sequence[0] = next_random_number() & 1;
         sequence_position = 0;
@@ -528,6 +553,17 @@ static void update_memory_game(uint pressed_buttons, uint64_t now_us)
     }
 }
 
+static FeedbackDestination menu_feedback_destination(MenuEvent event)
+{
+    switch (event)
+    {
+    case MENU_EVENT_NAME: return FEEDBACK_NAME;
+    case MENU_EVENT_PONG: return FEEDBACK_PONG;
+    case MENU_EVENT_IMAGE: return FEEDBACK_IMAGE;
+    default: return FEEDBACK_MENU;
+    }
+}
+
 static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_t now_us)
 {
     if (pressed_buttons & BUTTON_MODE_MASK)
@@ -545,12 +581,37 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
         break;
     case MODE_REACTION:
         update_reaction_game(pressed_buttons, now_us);
+        if (game_state == GAME_IDLE)
+        {
+            uint8_t pattern = led_reaction_pattern(now_us >= pattern_started_us ? now_us - pattern_started_us : 0);
+            set_eyes(pattern & 1u, pattern & 2u);
+        }
         break;
     case MODE_MEMORY:
         update_memory_game(pressed_buttons, now_us);
+        if (game_state == GAME_IDLE)
+        {
+            uint64_t elapsed = now_us >= pattern_started_us ? now_us - pattern_started_us : 0;
+            uint64_t cycle = elapsed / 2000000;
+            if (cycle != memory_breath_cycle)
+            {
+                memory_breath_cycle = cycle;
+                memory_breath_left = (next_random_number() & 1u) != 0;
+            }
+            uint8_t level = led_breath_level(elapsed);
+            led_brightness(LED_B, memory_breath_left ? level : 0);
+            led_brightness(LED_A, memory_breath_left ? 0 : level);
+        }
+        else
+            memory_breath_cycle = UINT64_MAX;
         break;
     case MODE_MENU:
     {
+        if (!oled_present())
+        {
+            select_mode(MODE_NAME);
+            break;
+        }
         menu_update(pressed_buttons, held_buttons, now_us);
         MenuAction action = menu_take_action();
         switch (action)
@@ -559,12 +620,35 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
         case MENU_ACTION_UART: select_mode(MODE_UART_LAB); break;
         case MENU_ACTION_REACTION: select_mode(MODE_REACTION); break;
         case MENU_ACTION_MEMORY: select_mode(MODE_MEMORY); break;
-        case MENU_ACTION_BRIDGE: enter_reader_tool(true); break;
-        case MENU_ACTION_READER: enter_reader_tool(false); break;
+        case MENU_ACTION_NAME: select_mode(MODE_NAME); break;
+        case MENU_ACTION_67: select_mode(MODE_67); break;
         default: break;
         }
-        if (action != MENU_ACTION_NONE && action != MENU_ACTION_BRIDGE)
+        MenuEvent event = menu_take_event();
+        if (event == MENU_EVENT_PORTRAIT || event == MENU_EVENT_LANDSCAPE)
+            feedback_announce(event == MENU_EVENT_PORTRAIT ? FEEDBACK_PORTRAIT : FEEDBACK_LANDSCAPE);
+        else if (event != MENU_EVENT_NONE)
+            feedback_destination(menu_feedback_destination(event));
+        if (action != MENU_ACTION_NONE)
             printf("> ");
+        break;
+    }
+    case MODE_67:
+        if (pressed_buttons & BUTTON_B_MASK)
+            select_mode(oled_present() ? MODE_MENU : MODE_NAME);
+        else
+            menu_update(0, held_buttons, now_us);
+        break;
+    case MODE_NAME:
+    {
+        if ((pressed_buttons & BUTTON_B_MASK) && oled_present())
+        {
+            select_mode(MODE_MENU);
+            break;
+        }
+        uint8_t level = led_breath_level(now_us >= pattern_started_us ? now_us - pattern_started_us : 0);
+        led_brightness(LED_A, level);
+        led_brightness(LED_B, level);
         break;
     }
     default:
@@ -574,8 +658,11 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
 
 _Static_assert(MODE_LED_PET == (int)VIEW_PET && MODE_UART_LAB == (int)VIEW_UART_LAB &&
                    MODE_REACTION == (int)VIEW_REACTION && MODE_MEMORY == (int)VIEW_MEMORY &&
-                   MODE_MENU == (int)VIEW_MENU,
+                   MODE_MENU == (int)VIEW_MENU && MODE_NAME == (int)VIEW_NAME &&
+                   MODE_67 == (int)VIEW_67,
                "BadgeMode and ViewMode must list modes in the same order");
+_Static_assert(MODE_NAME == (int)FEEDBACK_NAME && MODE_MENU == (int)FEEDBACK_MENU,
+               "BadgeMode and feedback destinations must list modes in the same order");
 
 // Snapshot the state the OLED shows. Zero the whole struct first: the display
 // compares views with memcmp, which also compares padding bytes.
@@ -622,7 +709,7 @@ static void fill_display_view(DisplayView *view, uint64_t now_us)
         view->memory_length = (uint8_t)sequence_length;
         view->memory_score = (uint8_t)memory_score;
     }
-    else if (current_mode == MODE_MENU)
+    else if (current_mode == MODE_MENU || current_mode == MODE_67)
     {
         view->menu_revision = menu_revision();
     }
@@ -640,6 +727,9 @@ static void restore_badge_uart(void)
     uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
     if (current_mode == MODE_UART_LAB)
         uart_test_select(uart_test_current_index());
+    feedback_destination(current_mode == MODE_MENU ?
+        menu_feedback_destination(menu_destination()) :
+        current_mode == MODE_67 ? FEEDBACK_IMAGE : (FeedbackDestination)current_mode);
     printf("OK CONSOLE\r\n> ");
 }
 
@@ -647,26 +737,14 @@ int main(void)
 {
     board_init();
     reader_tools_init();
-    bool boot_bridge = reader_tools_boot_bridge();
-    bool wait_button_release = boot_bridge;
+    bool wait_button_release = !gpio_get(BUTTON_A) || !gpio_get(BUTTON_B) || !gpio_get(BUTTON_MODE);
     oled_init();
-    if (boot_bridge)
-        reader_tools_enter(READER_BRIDGE);
-    else
-    {
-        if (oled_wait_for_initial_probe(500))
-        {
-            current_mode = MODE_MENU;
-            menu_enter();
-        }
-        else
-        {
-            uart_test_select(0);
-        }
-        display_init(time_us_64());
-        audio_play_meow();
-        sleep_ms(300);
-    }
+    oled_wait_for_initial_probe(500);
+    pattern_started_us = time_us_64();
+    feedback_init((FeedbackDestination)current_mode); // Startup meow only, no speech.
+    display_init(time_us_64());
+    audio_play_meow();
+    sleep_ms(300);
     bool usb_was_connected = false;
     char command_lines[2][96] = {{0}};
     uint command_lengths[2] = {0};
@@ -676,6 +754,7 @@ int main(void)
     int console_paired_ending = 0;
     while (true)
     {
+        audio_update();
         ReaderStatus tools = reader_tools_status();
         bool usb_is_connected = stdio_usb_connected();
         if (!usb_is_connected)
@@ -820,7 +899,9 @@ int main(void)
             display_update(&view, now_us);
             next_tool_display_us = now_us + 100000;
         }
-        audio_update();
+        bool active_game = (current_mode == MODE_REACTION || current_mode == MODE_MEMORY) &&
+                           game_state != GAME_IDLE;
+        feedback_update((uint8_t)pressed_buttons, tools.state == READER_OFF && !active_game);
         if (tools.state == READER_OFF)
             sleep_ms(1);
         else

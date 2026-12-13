@@ -17,6 +17,8 @@
 
 // Start the meow. Returns false if a sound is already playing.
 bool audio_play_meow(void);
+// Quiet 25 ms, 2.7 kHz feedback tone. Does not interrupt or queue behind audio.
+bool audio_play_chirp(void);
 
 typedef enum {
     AUDIO_SPEECH_OK,

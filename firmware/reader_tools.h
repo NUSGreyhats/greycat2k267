@@ -12,7 +12,6 @@ typedef struct {
 } ReaderStatus;
 
 void reader_tools_init(void);
-bool reader_tools_boot_bridge(void);
 void reader_tools_enter(ReaderState state);
 // Consume a paired LF/CR after a command, including on entry from the badge.
 void reader_tools_command_ending(int byte);

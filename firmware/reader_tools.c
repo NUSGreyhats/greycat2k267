@@ -478,18 +478,6 @@ void reader_tools_init(void)
     irq_set_enabled(UART1_IRQ, false);
 }
 
-bool reader_tools_boot_bridge(void)
-{
-    for (uint i = 0; i <= 25; ++i)
-    {
-        if (gpio_get(BUTTON_A) || gpio_get(BUTTON_B) || gpio_get(BUTTON_MODE))
-            return false;
-        if (i < 25)
-            sleep_ms(1);
-    }
-    return true;
-}
-
 void reader_tools_enter(ReaderState next)
 {
     bool fresh = state == READER_OFF;

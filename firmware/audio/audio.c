@@ -16,6 +16,8 @@
 // which sets channel B (GP25) and harmlessly also channel A (GP24, not PWM).
 #define AUDIO_RAMP (SPEECH_SAMPLE_RATE / 100u)
 #define AUDIO_CAPACITY (SPEECH_MAX_SAMPLES + 2u * AUDIO_RAMP + 1u)
+#define CHIRP_SAMPLES ((MEOW_SAMPLE_RATE * 25u + 500u) / 1000u)
+#define CHIRP_FADE ((MEOW_SAMPLE_RATE * 2u + 500u) / 1000u)
 _Static_assert(MEOW_SAMPLE_RATE == SPEECH_SAMPLE_RATE, "Audio rates must match");
 _Static_assert(MEOW_SAMPLE_COUNT <= AUDIO_CAPACITY, "Meow exceeds audio buffer");
 static uint16_t playback_buffer[AUDIO_CAPACITY];
@@ -81,6 +83,29 @@ bool audio_play_meow(void)
     for (uint i = 0; i < MEOW_SAMPLE_COUNT; i++)
         playback_buffer[i] = meow_samples[i];
     return start_playback(MEOW_SAMPLE_COUNT);
+}
+
+bool audio_play_chirp(void)
+{
+    if (playing)
+        return false;
+    // A small integer sine table avoids synthesis/allocation on button presses.
+    static const int8_t sine[32] = {
+        0, 25, 49, 71, 90, 106, 117, 125, 127, 125, 117, 106, 90, 71, 49, 25,
+        0, -25, -49, -71, -90, -106, -117, -125, -127, -125, -117, -106, -90, -71, -49, -25
+    };
+    uint32_t phase = 0;
+    const uint32_t step = (uint32_t)(((uint64_t)2700 << 32) / MEOW_SAMPLE_RATE);
+    for (uint i = 0; i < CHIRP_SAMPLES; ++i)
+    {
+        int duty = 48 + sine[phase >> 27] * 48 / 127; // 0..96, below meow volume.
+        uint envelope = i < CHIRP_FADE ? i : CHIRP_FADE;
+        if (CHIRP_SAMPLES - 1 - i < envelope)
+            envelope = CHIRP_SAMPLES - 1 - i;
+        playback_buffer[i] = (uint16_t)(duty * (int)envelope / (int)CHIRP_FADE);
+        phase += step;
+    }
+    return start_playback(CHIRP_SAMPLES);
 }
 
 AudioSpeechResult audio_say(const char *text)

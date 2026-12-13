@@ -18,9 +18,6 @@ enum { GPIO_IN, GPIO_OUT, GPIO_FUNC_SPI, GPIO_FUNC_UART };
 #define SPI_CPOL_0 0
 #define SPI_CPHA_0 0
 #define SPI_MSB_FIRST 0
-#define BUTTON_A 19
-#define BUTTON_B 20
-#define BUTTON_MODE 21
 #define VERSION "test"
 #define uart1 1
 #define spi1 1
@@ -30,7 +27,7 @@ static cdc_line_coding_t fake_coding = {115200, 0, 0, 8};
 static bool connected = true, pending_rx, writable = true, irq_on, spi_on;
 static bool pins[32];
 static int pin_mode[32];
-static uint64_t ticks, release_at;
+static uint64_t ticks;
 static unsigned spi_reads;
 static uint32_t spi_address;
 static bool jedec_command, good_id = true;
@@ -81,9 +78,6 @@ static void gpio_set_function(uint p, int f) { pin_mode[p] = f; }
 static void gpio_set_dir(uint p, int d) { pin_mode[p] = d; }
 static void gpio_put(uint p, bool v) { pins[p] = v; }
 static void gpio_disable_pulls(uint p) { (void)p; }
-static bool gpio_get(uint p)
-{ return release_at && ticks >= release_at && p == BUTTON_A ? true : pins[p]; }
-static void sleep_ms(uint ms) { ticks += ms * 1000; }
 static void busy_wait_us_32(uint us) { ticks += us; }
 static bool stdio_usb_connected(void) { return connected; }
 static void stdio_flush(void) {}

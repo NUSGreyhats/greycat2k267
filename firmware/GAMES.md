@@ -6,26 +6,28 @@ Top button is MODE. Bottom-left is A. Bottom-right is B.
 
 ## Choose a mode
 
-Press MODE and count the eye blinks. The count tells you the mode you have just entered.
+Press MODE. The newly entered destination speaks its name: "LED pet", "Reaction",
+"Memory", "UART lab", "Menu" or "Name". Speech waits while audio is playing,
+so a busy buzzer never blocks the mode change. A and B presses give a short quiet
+chirp.
 
-- 1 blink: LED pet.
-- 2 blinks: Reaction game.
-- 3 blinks: Memory game.
-- 4 blinks: UART lab.
-- 5 blinks: Menu.
+The order loops: Name -> LED pet -> Reaction -> Memory -> UART lab -> 67 -> Menu -> Name.
+Menu is skipped without an OLED. After reset, the target stays in Name with
+both eyes breathing and the startup meow. B opens Menu if the OLED is connected.
+Idle eyes also hint at the current mode:
+UART lab keeps both eyes on, Reaction flashes both eyes at the start of each
+second, and Memory breathes one randomly selected eye at a time.
 
-The order loops. After reset, the target opens Menu when an OLED is detected, or UART lab test 1 without one. Startup does not blink a mode announcement. Pressing MODE from UART lab enters Menu and gives 5 blinks.
-
-In the console, enter `mode pet`, `mode reaction`, `mode memory`, `mode uart`, or
-`mode menu` to select an application directly. Mode names are case-insensitive;
+In the console, enter `mode name`, `mode pet`, `mode reaction`, `mode memory`,
+`mode uart`, `mode 67`, or `mode menu` to select an application directly. Menu requires an OLED; 67 does not. Mode names are case-insensitive;
 `mode LED pet` and `mode UART lab` also work. Bare `mode` still cycles to the next
 application. Selecting a mode runs its normal entry/reset behaviour, including
 when selecting the current mode. An invalid name prints usage and keeps the
 current mode.
 
-In Menu, both eyes breathe together: one second fading up, one second fading
-down. Pong overrides this with its alternating pattern. UART lab leaves the
-LEDs off; its selected test is shown on the OLED or USB `status`. A repeats the message; B changes test.
+In Menu, both eyes breathe together: half a second fading up, half a second fading
+down. Pong overrides this with its alternating pattern. In UART lab both eyes
+stay on for all tests. A repeats the message; B changes test.
 
 ## Read instructions and scores
 
@@ -65,8 +67,8 @@ Buttons held while entering LED pet are also ignored until released.
 
 ## Reaction game
 
-1. Enter the mode with 2 blinks.
-2. Press and release A. Both eyes turn off.
+1. Enter Reaction mode; the badge speaks "Reaction" and the eyes wink while idle.
+2. Press and release A. Both eyes turn off and the race is armed.
 3. Wait. After a random 1.5 to just under 4 seconds, both eyes light up.
 4. Press B as quickly as you can.
 5. Read your reaction time and best time in milliseconds in the target USB console. Press A to retry.
@@ -75,7 +77,7 @@ Pressing B before the eyes light up loses the round. Waiting over 10 seconds aft
 
 ## Memory game
 
-1. Enter the mode with 3 blinks.
+1. Enter Memory mode; the badge speaks "Memory" and idles with one randomly chosen eye breathing at a time.
 2. Press and release A to start.
 3. Watch the eye sequence, then wait for it to finish.
 4. Repeat it: A for left, B for right. Release the button between presses.
@@ -85,38 +87,40 @@ A wrong button, or pressing both together, ends the game. The console prints how
 
 ## Menu
 
-The menu launches all other applications and both reader tools, and retains the
-MicroPython demo's Pong and display utilities. The selected item and Pong scores
-are also printed on the USB console. LED toggles live in LED pet, so there are no
-separate D3/D4 menu entries.
+The menu launches the other applications and retains the MicroPython demo's Pong
+and display utilities. The selected item and Pong scores are also printed on the
+USB console. LED toggles live in LED pet, so there are no separate D3/D4 menu
+entries. Reader tools are reached with the USB console `bridge` / `reader`
+commands, not from the menu.
 
-1. With an OLED, Menu opens after the startup welcome splash. You can also enter
-   it with `mode menu` or the 5-blink mode.
+1. With an OLED, press B on the startup Name screen to open Menu. You can also enter
+   it with `mode menu`.
 2. A moves to the next item and B selects it:
+   - Name shows the welcome artwork; B returns to the list.
    - LED pet, Reaction, Memory, and UART lab switch to that application.
-   - UART bridge and Flash reader enter the corresponding tool.
    - Pong starts a game against the badge.
    - Rotate switches the display between portrait and landscape.
-   - Image loops the supplied GreyCat animation in monochrome outline style.
+   - 67 loops the GreyCat animation, alternates the eyes every 0.1 s, and repeats "six seven".
 3. Pong: hold A to move your paddle down and B to move it up. First to 5 wins. The left/right LEDs alternate every 0.5 seconds while playing
    and resume Menu's breathing pattern when the game ends or is exited. Hold A and B together to return
    to the menu.
-4. On the Pong result screen and the animation, B returns to the menu. Selecting
-   Image again restarts the animation. Its original loop is 11 frames / 460 ms.
+4. On the Pong result screen B returns to the menu. In 67, B returns to Menu when an OLED is present, otherwise Name. Selecting
+   67 again restarts the animation. Its original loop is 11 frames / 460 ms.
 
 The list scrolls and uses shorter labels in portrait. Ctrl+] or MODE leaves the
-bridge; EXIT or MODE leaves flash tools. Both return to Menu when launched there.
-MODE leaves the menu at any point.
+bridge; EXIT or MODE leaves flash tools. Both return to the previous badge
+application, which is Menu when launched from the console there. MODE leaves the
+menu at any point.
 
 ## OLED
 
 With the optional OLED fitted, each mode also shows its state on screen: the eyes in LED pet, the test number in UART lab (never its settings), and the game state and scores in Reaction and Memory. The games work the same without it.
 
-The badge meows once at power-on, and in LED pet mode when A and B are pressed together. The other games use only the eyes, buttons and the optional display.
+The badge meows once at power-on, and in LED pet mode when A and B are pressed together. A and B presses also give a short quiet chirp, and changing destination speaks its label. Active games and reader tools suppress speech announcements. The games otherwise use only the eyes, buttons and the optional display.
 
 ## Reader tools
 
-Normal power-on keeps the badge applications above. Hold MODE+A+B at startup
-for the UART adapter, or type `bridge` / `reader` in the USB console for UART or
-flash tools. MODE exits a tool without advancing the application cycle. UART lab
-and games pause during tool use; the OLED shows tool status. See `README.md`.
+Normal power-on keeps the badge applications above. Type `bridge` / `reader` in
+the USB console for UART or flash tools; there is no startup chord. MODE exits a
+tool without advancing the application cycle. UART lab and games pause during
+tool use; the OLED shows tool status. See `README.md`.

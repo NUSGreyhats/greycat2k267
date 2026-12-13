@@ -7,6 +7,7 @@
 #else
 #include "common.h"
 #include "oled.h"
+#include "display.h"
 #endif
 #include "menu.h"
 #include "menu_image.h"
@@ -25,27 +26,27 @@ typedef enum
 
 typedef enum
 {
+    ITEM_NAME,
     ITEM_PET,
     ITEM_REACTION,
     ITEM_MEMORY,
     ITEM_UART,
-    ITEM_BRIDGE,
-    ITEM_READER,
+    ITEM_IMAGE,
     ITEM_PONG,
     ITEM_ROTATE,
-    ITEM_IMAGE,
     ITEM_COUNT
 } MenuItem;
 
 static const char *const item_names[ITEM_COUNT] = {
-    "LED pet", "Reaction", "Memory", "UART lab", "UART bridge", "Flash reader",
-    "Pong", "Rotate", "Image"
+    "Name", "LED pet", "Reaction", "Memory", "UART lab",
+    "67", "Pong", "Rotate"
 };
 static const char *const short_names[ITEM_COUNT] = {
-    "Pet", "React", "Memory", "UART", "Bridge", "Flash",
-    "Pong", "Rotate", "Image"
+    "Name", "Pet", "React", "Memory", "UART",
+    "67", "Pong", "Rotate"
 };
 static MenuAction pending_action;
+static MenuEvent pending_event;
 static uint image_frame;
 static uint64_t image_started_us;
 static uint64_t menu_started_us;
@@ -197,6 +198,9 @@ static void select_item(uint64_t now_us)
 {
     switch (selected_item)
     {
+    case ITEM_NAME:
+        pending_action = MENU_ACTION_NAME;
+        break;
     case ITEM_PET:
         pending_action = MENU_ACTION_PET;
         break;
@@ -209,26 +213,19 @@ static void select_item(uint64_t now_us)
     case ITEM_MEMORY:
         pending_action = MENU_ACTION_MEMORY;
         break;
-    case ITEM_BRIDGE:
-        pending_action = MENU_ACTION_BRIDGE;
-        break;
-    case ITEM_READER:
-        pending_action = MENU_ACTION_READER;
-        break;
     case ITEM_PONG:
         start_game(now_us);
         screen = SCREEN_PONG;
+        pending_event = MENU_EVENT_PONG;
         break;
     case ITEM_ROTATE:
         oled_set_portrait(!oled_is_portrait());
+        pending_event = oled_is_portrait() ? MENU_EVENT_PORTRAIT : MENU_EVENT_LANDSCAPE;
         first_visible_item = 0;
         printf("Menu: display %s\r\n", oled_is_portrait() ? "portrait" : "landscape");
         break;
     case ITEM_IMAGE:
-        image_frame = 0;
-        image_started_us = now_us;
-        screen = SCREEN_IMAGE;
-        printf("Menu: animated image. B for menu.\r\n");
+        pending_action = MENU_ACTION_67;
         break;
     default:
         break;
@@ -236,10 +233,22 @@ static void select_item(uint64_t now_us)
     screen_changed();
 }
 
+void menu_enter_67(uint64_t now_us)
+{
+    image_frame = 0;
+    image_started_us = now_us;
+    pending_action = MENU_ACTION_NONE;
+    pending_event = MENU_EVENT_NONE;
+    screen = SCREEN_IMAGE;
+    screen_changed();
+    printf("67: animated image. B to leave.\r\n");
+}
+
 void menu_enter(void)
 {
     menu_started_us = time_us_64();
     pending_action = MENU_ACTION_NONE;
+    pending_event = MENU_EVENT_NONE;
     screen = SCREEN_LIST;
     leds(false, false);
     screen_changed();
@@ -251,6 +260,23 @@ MenuAction menu_take_action(void)
     MenuAction action = pending_action;
     pending_action = MENU_ACTION_NONE;
     return action;
+}
+
+MenuEvent menu_take_event(void)
+{
+    MenuEvent event = pending_event;
+    pending_event = MENU_EVENT_NONE;
+    return event;
+}
+
+MenuEvent menu_destination(void)
+{
+    switch (screen)
+    {
+    case SCREEN_PONG: return MENU_EVENT_PONG;
+    case SCREEN_IMAGE: return MENU_EVENT_IMAGE;
+    default: return MENU_EVENT_MENU;
+    }
 }
 
 void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
@@ -273,6 +299,7 @@ void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
         if ((held_buttons & (MASK_A | MASK_B)) == (MASK_A | MASK_B))
         {
             screen = SCREEN_LIST;
+            pending_event = MENU_EVENT_MENU;
             leds(false, false);
             printf("Pong stopped.\r\n");
             screen_changed();
@@ -292,6 +319,8 @@ void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
     case SCREEN_IMAGE:
         if (!(pressed_buttons & MASK_B))
         {
+            bool left = ((now_us - image_started_us) / 100000u) % 2u == 0;
+            leds(!left, left);
             // Use elapsed time so command handling never causes timing drift.
             uint32_t phase = (uint32_t)(((now_us - image_started_us) / 1000u) % MENU_IMAGE_CYCLE_MS);
             uint frame = 0;
@@ -310,13 +339,15 @@ void menu_update(uint pressed_buttons, uint held_buttons, uint64_t now_us)
         if (pressed_buttons & MASK_B)
         {
             screen = SCREEN_LIST;
+            pending_event = MENU_EVENT_MENU;
             screen_changed();
         }
         break;
     }
-    if (screen != SCREEN_PONG && pending_action == MENU_ACTION_NONE)
+    if (screen != SCREEN_PONG && screen != SCREEN_IMAGE && pending_action == MENU_ACTION_NONE)
     {
-        uint8_t level = led_breath_level(now_us >= menu_started_us ? now_us - menu_started_us : 0);
+        uint64_t elapsed = now_us >= menu_started_us ? now_us - menu_started_us : 0;
+        uint8_t level = led_breath_level((elapsed % 1000000u) * 2u);
         led_brightness(LED_B, level);
         led_brightness(LED_A, level);
     }

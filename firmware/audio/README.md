@@ -6,6 +6,14 @@ TARGET plays a short recorded meow on the onboard buzzer:
 - on the USB console command `meow`
 - in LED pet mode, when A and B are pressed together
 
+It also gives short interface feedback: every A or B press plays a quiet 25 ms,
+2.7 kHz chirp, and entering a different destination (a badge mode or a menu
+screen) speaks its label through the synthesized-speech path. `audio/feedback.c`
+tracks the current destination and pending announcement. A chirp is dropped rather
+than queued when the buzzer is busy, and spoken announcements are suppressed during
+reader tools and active games. See `feedback.h` for the destination and menu-event
+mapping used by `target.c`.
+
 ## Hardware
 
 BZ1 is a FUET-7525-3.6V (LCSC C417427): a passive electromagnetic buzzer, 7.5 mm, 2.7 kHz resonance. It is wired straight between GP25 and GND, with no transistor, resistor or flyback diode.

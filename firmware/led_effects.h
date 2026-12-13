@@ -16,3 +16,5 @@ uint8_t led_pet_output(const LedPetState *state, uint8_t held);
 // A smooth two-second breath: one second up, one second down.
 uint8_t led_breath_level(uint64_t elapsed_us);
 bool led_pong_left(uint64_t elapsed_us);
+// Physical left/right bitmask; zero means the idle pattern is dark.
+uint8_t led_reaction_pattern(uint64_t elapsed_us);

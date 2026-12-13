@@ -54,7 +54,7 @@ The ZIP includes all authored application/host source, build scripts, instructio
 
 In bridge mode, the shared reader module polls TinyUSB CDC line coding and
 applies baud, data bits, N/E/O parity and one/two stop bits to UART1. The combined
-badge enters it through the startup chord or `bridge`; the standalone reader
+badge enters it through the `bridge` console command; the standalone reader
 starts there. Ctrl+] opens the normal badge console or standalone reader commands.
 PICO_ENABLE_USB_RESET_VIA_BAUD_RATE=0 prevents selecting 1200 baud from triggering
 BOOTSEL. UART lab keeps its own fixed challenge transmitter settings.
@@ -76,7 +76,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/tests/test_reader_tools.c -o "$e
 python -m unittest discover -s firmware/host -v
 ```
 
-The model covers boot-chord sampling, byte preservation, UART framing, queue
+The model covers pin release on entry, byte preservation, UART framing, queue
 backpressure/overruns, Ctrl+] and CRLF transitions, flash ranges/identity, CRC,
 USB stalls, read cancellation, and SPI release. It does not model electrical
 wiring or emulate the target's flash bus mode.
@@ -103,10 +103,11 @@ physical button operation, or external flash extraction.
 ## Menu selection checks
 
 The OLED worker reports completion of its initial probe. Normal startup waits
-at most 500 ms, choosing Menu for a detected display and UART lab otherwise.
-The three-button bridge boot bypasses this selection. Later OLED connection
-never changes the active mode. The menu returns one-shot application/tool actions
-to the main loop, which performs the same transitions as the console commands.
+at most 500 ms, then starts in Name regardless of the result. Menu is available
+only while an OLED is detected; disconnecting it from Menu returns to Name.
+The menu returns one-shot
+application actions to the main loop, which performs the same transitions as the
+console commands.
 
 Run the menu model from the repository root:
 
@@ -115,22 +116,25 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror firmware/led_effects.c firmware/tests/tes
 & "$env:TEMP/test-menu.exe"
 ```
 
-It covers all six launch actions, single consumption, wraparound/scrolling,
-portrait/landscape label bounds, and the Pong/Rotate/Image actions and half-second Pong LED alternation.
+It covers the application launch actions, the Name/Pong/67/Rotate menu
+events with single consumption, wraparound/scrolling, portrait/landscape label
+bounds, and half-second Pong LED alternation.
 Animation checks cover frame deadlines, wraparound, delayed updates, replay,
 and centred drawing in both orientations. See `oled/assets/README.md` to
-regenerate the Image menu's preconverted GIF frames; no runtime decoder is used.
+regenerate the 67 menu's preconverted GIF frames; no runtime decoder is used.
 
 
 ## LED effects
 
-The OLED menu lists LED pet, Reaction, Memory, UART lab, then UART bridge.
-The MODE cycle follows the four applications in that order, then Menu. `led_effects.c`
-contains the independent pet latches and nonblocking timing calculations. LED
-pet lights held eyes immediately and waits one second before toggling a latch; meow gestures and buttons
-held during entry are suppressed until release. Menu uses hardware PWM on
-both LED pins for a smooth 2 s breath, except while Pong alternates the eyes.
-UART lab leaves the LEDs off. Steady LED output reclaims the pins as
+The OLED menu lists Name, LED pet, Reaction, Memory, UART lab, 67, Pong and
+Rotate. MODE cycles Name, the four applications, 67, then Menu when OLED is present.
+`led_effects.c` contains the independent pet latches and nonblocking timing
+calculations, including the idle UART/reaction/memory patterns. LED pet lights
+held eyes immediately and waits one second before toggling a latch; meow gestures
+and buttons held during entry are suppressed until release. Menu uses hardware PWM
+on both LED pins for a smooth 1 s breath, except while Pong alternates the eyes.
+UART lab keeps both eyes on; idle Memory breathes one randomly chosen eye per
+cycle. 67 alternates eyes every 100 ms while repeating "six seven". Steady LED output reclaims the pins as
 GPIO, keeping reaction/memory games and reader indicators independent of PWM.
 Pong alternates the physical left/right eyes every 500 ms; Menu breathing resumes
 on exit or the result screen.

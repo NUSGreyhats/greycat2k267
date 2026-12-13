@@ -16,10 +16,10 @@ The UART lesson is in `UART_LAB.md`; tool behaviour is described below.
 ## Flash and select a role
 
 The same `release/greycat-target.uf2` can be flashed to both badges. Normal
-startup opens Menu when the OLED is detected, or UART lab test 1 without an OLED. On the badge used
-as the adapter, hold **MODE+A+B while powering on or resetting**, then release
-all three buttons. A stable 25 ms chord starts the bridge without a splash,
-startup meow, or USB banner. The selected role is not saved across resets.
+startup opens Name, whether or not an OLED is detected.
+There is no startup button chord; to use a badge as the adapter, type `bridge` or
+`reader` at its USB console after boot. The selected role is not saved across
+resets.
 
 For flashing, disconnect the inter-badge wires, hold SW9 USB_BOOT while plugging
 in USB, and copy the UF2 to the bootloader drive. If needed, keep USB_BOOT held
@@ -64,29 +64,30 @@ flash. The other target must remain held in reset during extraction.
 
 ## Buttons, UART tests and games
 
-With an OLED, TARGET starts in Menu after the welcome splash. Without one, it
-starts in UART lab test 1. Select UART lab from the menu or type `mode uart` for
+TARGET starts in Name with both eyes breathing. Press B to open Menu when an OLED
+is connected, or use MODE to cycle applications. Select UART lab or type `mode uart` for
 the exercises in `UART_LAB.md`.
 
 - A = bottom-left button, SW2, GP19 (viewed from the button side with MODE above). In UART mode it repeats the current transmission.
 - B = bottom-right button, SW6, GP20. In UART mode it selects the next of three tests.
-- MODE = top button, SW7, GP21. It cycles LED pet -> reaction -> memory -> UART lab -> menu -> LED pet. One/two/three/four/five blinks identify those modes respectively. Reset opens Menu with an OLED, or UART lab without one, without a mode blink announcement.
+- MODE = top button, SW7, GP21. It cycles Name -> LED pet -> reaction -> memory -> UART lab -> 67 -> menu -> Name, skipping menu when no OLED is detected. Each A or B press plays a short quiet chirp; mode changes speak the destination. Reset opens Name with the startup meow.
 - Eye paired with A/left = D4, GP1. Eye paired with B/right = D3, GP29. The target swaps the original physical LED order in set_eyes().
 
 The three tests use 9600/8N1, 38400/7E1 and 115200/8O2. They repeat every two seconds. Participants work in pairs using TARGET and READER, and change PuTTY settings on READER USB to recover messages. Only the facilitator needs an AD3 to demonstrate the GP4 waveform on the shared screen. No fixed-baud debug banner is mixed into the exercise signal.
 
 The optional LED pet, reaction game and memory game remain available. In pet mode, pressing A/B lights the matching eye; holding for one second
-toggles its persistent latch. Menu makes both eyes fade together over a
-two-second cycle; UART lab leaves them off. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
+toggles its persistent latch. Name makes both eyes fade together over a
+two-second cycle; Menu uses a one-second cycle. UART lab keeps both eyes on. Reaction mode briefly flashes both eyes at the start of each second; idle memory randomly chooses one eye to breathe per two-second cycle. Active games drive the eyes themselves. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
 
-Menu mode (five blinks) lists LED pet, Reaction, Memory, UART lab, UART bridge,
-and Flash reader, followed by Pong, Rotate and Image. Labels are
-shortened in portrait so every item fits, and the list scrolls as needed.
-Selecting an application uses its normal mode-entry behaviour; returning from a
-reader tool returns to Menu. Startup waits up to 500 ms for the initial OLED
-probe. Connecting a display later does not change the active application. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. During Pong the eyes alternate every 0.5 seconds. B leaves Image and the Pong result screen. MODE always leaves the menu.
+Menu mode lists Name, LED pet, Reaction, Memory, UART lab, 67, Pong and
+Rotate. Name shows the welcome artwork and speaks its label; B leaves it and the
+Pong result screen. Labels are shortened in portrait so every item fits, and the
+list scrolls as needed. Selecting an application uses its normal mode-entry
+behaviour; reader tools are not in the menu and are reached with the `bridge` or
+`reader` console commands. Startup waits up to 500 ms for the initial OLED
+probe. Connecting a display later does not change the active application. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. During Pong the eyes alternate every 0.5 seconds. In 67 the eyes alternate every 0.1 seconds and the badge repeats "six seven"; MODE or `mode 67` can select it without an OLED. B leaves 67 for Menu if an OLED is connected, otherwise Name. B also leaves the Pong result screen. MODE always leaves the menu.
 
-The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. In normal badge startup it meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
+The buzzer (BZ1, a passive magnetic buzzer on GP25) plays a recorded meow at maximum volume. In normal badge startup it meows once at power-on, on the USB command `meow`, and in LED pet mode when A and B are pressed together. Every A or B press also triggers a quiet 25 ms, 2.7 kHz chirp, and destination changes speak a short label through the same buzzer; the startup meow and other active sounds take priority, so chirps are dropped rather than queued. Speech announcements are suppressed during reader tools and active games. GP25 is undriven at all other times. BZ1 has no transistor driver, so GP25 drives the coil directly, outside its rated current, for about 0.6 seconds per meow. See `audio/README.md`. A display is not required.
 
 Experimental robotic speech is available over USB: `say` speaks "Hello. I am Grey
 Cat." and `say hello there` synthesizes a short English phrase entirely on the

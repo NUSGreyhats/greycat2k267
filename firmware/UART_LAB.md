@@ -22,11 +22,11 @@ Optional third lead: READER GP4 TX -> TARGET GP5 RX, if participants will type c
 ## Prepare the images
 
 Flash the combined greycat-target.uf2 from release/ to both badges. Start TARGET
-normally, then choose UART lab from its OLED menu or type `mode uart`. Without
-an OLED it starts directly in UART challenge 1. On the adapter badge, hold MODE+A+B during
-power-on/reset and release all three to start the bidirectional bridge. It follows
-PuTTY line settings automatically. You can also type `bridge` in the normal USB
-console. The optional standalone greycat-reader.uf2 always boots into bridge mode.
+normally in Name, then choose UART lab from its OLED menu, cycle with MODE, or
+type `mode uart`. On the adapter badge, type
+`bridge` in the normal USB console after boot to start the bidirectional bridge;
+there is no startup chord. It follows PuTTY line settings automatically. The
+optional standalone greycat-reader.uf2 always boots into bridge mode.
 Both images share the same reader tools. Ctrl+] or MODE leaves the bridge; on the
 combined image this restores the normal badge console and previous application.
 Use `reader` there for uppercase flash-reader commands; `EXIT` returns.
@@ -41,7 +41,7 @@ Identify the READER COM port by connecting it first and noting the port, then po
 4. Adjust the serial settings using Change Settings, or close/reopen the session with the new settings. The reader applies USB line-coding updates to its UART receiver.
 5. Once a message is recovered, record the settings and message. Press TARGET button B / SW6 for the next challenge.
 
-Bottom-left A / SW2 retransmits the current challenge. Bottom-right B / SW6 changes challenge. Top MODE / SW7 cycles LED pet (1 blink), Reaction (2), Memory (3), UART lab (4), Menu (5), then loops. Reset opens Menu when an OLED is detected, otherwise UART lab test 1. Select UART lab before starting the lesson. Stay in UART lab during the exercise; pressing MODE from there enters Menu.
+Bottom-left A / SW2 retransmits the current challenge. Bottom-right B / SW6 changes challenge. Top MODE / SW7 cycles Name, LED pet, Reaction, Memory, UART lab, 67, and Menu, skipping Menu without an OLED. Reset opens Name; B opens Menu when an OLED is connected. Select UART lab before starting the lesson.
 
 ## Facilitator challenge settings
 
@@ -51,7 +51,7 @@ The editable table is in uart_tests.c. Keep this answer section and source away 
 2. 38400 baud, 7E1: MEOW followed by CR/LF.
 3. 115200 baud, 8O2: Now_I_Know_My_UART followed by CR/LF.
 
-Messages repeat every two seconds. UART lab leaves both LEDs off; the OLED or USB status shows the test number. Menu uses the breathing effect. Target USB status reports the selected settings without automatically printing the answer.
+Messages repeat every two seconds. Both eyes stay on for all three tests; the OLED or USB status shows the test number. Menu uses the breathing effect. Target USB status reports the selected settings without automatically printing the answer.
 
 8N1 means eight data bits, no parity, one stop bit. 7E1 means seven data bits, even parity, one stop bit. 8O2 means eight data bits, odd parity and two stop bits. RP2350 hardware UART supports 5-8 data bits, so 9E2 is not offered.
 

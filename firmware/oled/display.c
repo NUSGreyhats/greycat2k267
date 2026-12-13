@@ -31,7 +31,7 @@ static void line(int number, const char *text)
     oled_text(text, 0, 16 + 12 * number);
 }
 
-static void draw_splash(void)
+void display_draw_name(void)
 {
     // main.py draw_welcome(), without its "Press Select" prompt.
     if (oled_is_portrait())
@@ -183,7 +183,7 @@ void display_update(const DisplayView *view, uint64_t now_us)
         if (!splash_drawn)
         {
             oled_clear();
-            draw_splash();
+            display_draw_name();
             oled_request_frame();
             splash_drawn = true;
         }
@@ -240,7 +240,11 @@ void display_update(const DisplayView *view, uint64_t now_us)
             draw_memory(view);
             break;
         case VIEW_MENU:
+        case VIEW_67:
             menu_draw();
+            break;
+        case VIEW_NAME:
+            display_draw_name();
             break;
         default:
             break;

@@ -17,7 +17,9 @@ typedef enum
     VIEW_REACTION,
     VIEW_MEMORY,
     VIEW_UART_LAB,
-    VIEW_MENU
+    VIEW_MENU,
+    VIEW_NAME,
+    VIEW_67
 } ViewMode;
 
 typedef enum
@@ -58,5 +60,7 @@ typedef struct
 
 // Starts the boot splash ("Hello I'm GreyCat") for about 1.5 s.
 void display_init(uint64_t now_us);
+// Shared welcome artwork for the startup splash and persistent Name screen.
+void display_draw_name(void);
 
 void display_update(const DisplayView *view, uint64_t now_us);

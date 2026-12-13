@@ -20,13 +20,6 @@ int main(void)
     memset(pins, 1, sizeof pins);
     reader_tools_init();
     assert_released();
-    assert(!reader_tools_boot_bridge());
-    pins[BUTTON_A] = pins[BUTTON_B] = pins[BUTTON_MODE] = false;
-    assert(reader_tools_boot_bridge());
-    ticks = 0; release_at = 12000;
-    assert(!reader_tools_boot_bridge());
-    release_at = 0;
-
     reader_tools_enter(READER_BRIDGE);
     assert(applied_baud == 115200 && applied_bits == 8 && applied_stops == 1);
     assert(irq_on && reader_tools_status().state == READER_BRIDGE);
@@ -133,6 +126,6 @@ int main(void)
     feed_usb("EXIT\n", 5); assert(reader_tools_poll());
     reader_tools_leave(); assert_released();
     assert(reader_tools_status().state == READER_OFF);
-    puts("PASS: startup chord, binary bridge, formats, IRQ queues, errors, escape, reader guards, CRC, cancellation and pin release");
+    puts("PASS: binary bridge, formats, IRQ queues, errors, escape, reader guards, CRC, cancellation and pin release");
     return 0;
 }
