@@ -36,7 +36,7 @@ The UF2 is the laptop-side installation file containing addressed program blocks
 
 ## Current prepared software
 
-- TARGET: native C application built with Pico SDK 2.3.1. It provides three UART tests, the flash-discovery record, and LED/button games.
+- TARGET: native C application built with Pico SDK 2.3.1. It provides three UART tests, the flash-discovery record, LED/button games, a menu with Pong, and optional SSD1306 OLED screens (`oled/`). The display is optional: without one, TARGET behaves the same.
 - READER: another native C application built with the same SDK. It provides a configurable UART-to-USB bridge and read-only external SPI flash commands.
 - Laptop: Python capture utility, serial terminal and AD3 WaveForms.
 

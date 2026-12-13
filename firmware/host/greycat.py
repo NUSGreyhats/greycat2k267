@@ -9,17 +9,26 @@ import time
 import zlib
 
 
+def strip_console_prompt(text):
+    while text.startswith("> "):
+        text = text[2:]
+    return text.strip()
+
+
 def line(port):
     data = port.readline()
     if not data.endswith(b"\n"):
         raise RuntimeError("Reader timed out or returned an incomplete line. Check USB, reset and wiring.")
-    return data.decode("ascii").strip()
+    return strip_console_prompt(data.decode("ascii"))
 
 
 def request(port, command):
     port.write(command.encode("ascii") + b"\n")
     port.flush()
-    return line(port)
+    response = line(port)
+    if response == command:  # Human consoles echo commands by default.
+        response = line(port)
+    return response
 
 
 def configure_reader_uart(port, baud):
@@ -29,6 +38,28 @@ def configure_reader_uart(port, baud):
     response = request(port, f"UART {baud}")
     if response != f"OK UART {baud} 8N1":
         raise RuntimeError(f"UART configuration rejected: {response}")
+
+
+def enter_reader_commands(port):
+    """Select tools on a combined badge, or recover a standalone reader."""
+    port.write(b"\x1d\nreader\n")
+    port.flush()
+    for _ in range(64):
+        raw = port.readline()
+        if not raw.endswith(b"\n"):
+            raise RuntimeError("Reader command handshake timed out")
+        # A bridge may have delivered arbitrary binary immediately before escape.
+        reply = strip_console_prompt(raw.decode("ascii", "replace"))
+        if reply in ("OK READER", "ERR unknown; HELP"):
+            break  # Legacy standalone readers do not know the reader selector.
+        if reply.startswith("ERR") or reply.startswith("Unknown command"):
+            raise RuntimeError(f"Cannot enter reader tools: {reply}")
+    else:
+        raise RuntimeError("No reader command acknowledgement")
+    identity = request(port, "STATUS")
+    if not re.match(r"^READER 1\.(?:0|1) ", identity):
+        raise RuntimeError(f"This is not the expected reader: {identity}")
+    return identity
 
 
 def acquire(port, offset, length):
@@ -58,7 +89,7 @@ def main():
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--port", help="Reader USB serial port, e.g. COM7")
-    sub = p.add_subparsers(dest="command", required=True)
+    sub = p.add_subparsers(dest="command")
     sub.add_parser("ports")
     sub.add_parser("status")
     uart_parser = sub.add_parser("uart")
@@ -70,6 +101,8 @@ def main():
     dump.add_argument("--out", type=Path, default=Path("capture"))
     dump.add_argument("--target-held-reset", action="store_true", help="Confirm checked wiring, target powered at 3.3V, common ground and target RESET held")
     args = p.parse_args()
+    if not args.command:
+        p.error("Select a command: ports, status, uart, or dump")
     if args.command == "ports":
         for port in list_ports.comports():
             print(port.device, port.description)
@@ -87,13 +120,7 @@ def main():
     with serial.Serial(args.port, 115200, timeout=15, write_timeout=15) as port:
         time.sleep(0.3)
         port.reset_input_buffer()
-        # Recover if the previous program left the reader in bridge mode or a partial line.
-        port.write(b"\x1d\n")
-        time.sleep(0.2)
-        port.reset_input_buffer()
-        identity = request(port, "STATUS")
-        if not identity.startswith("READER 1.0 "):
-            raise RuntimeError(f"This is not the expected reader: {identity}")
+        identity = enter_reader_commands(port)
         print(identity)
         if args.command == "status":
             return
