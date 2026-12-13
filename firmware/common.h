@@ -14,6 +14,11 @@
 #define BUTTON_B 20
 #define BUTTON_MODE 21
 #define BUZZER 25
+// Optional SSD1306 OLED (TARGET only). GP26/GP27 are I2C1 SDA/SCL.
+#define OLED_SDA 26
+#define OLED_SCL 27
+#define OLED_I2C i2c1
+#define OLED_ADDR 0x3C
 static inline void board_init(void)
 {
     // Optional PSRAM shares the target XIP bus. Keep its separate CS inactive.

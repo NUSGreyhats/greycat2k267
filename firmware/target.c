@@ -3,11 +3,15 @@
 #include "uart_tests.h"
 #include "clock_diagnostics.h"
 #include "pico/stdio_usb.h"
+#include "oled.h"
+#include "display.h"
+#include "menu.h"
 
 /*
- * TARGET application. MODE cycles through four named application modes.
+ * TARGET application. MODE cycles through five named application modes.
  * In the UART lab, A repeats the current test and B selects the next test.
  * Game/debug output stays on USB so the UART waveform contains only the test.
+ * The OLED is optional: without one, everything except the screen still works.
  */
 
 typedef enum
@@ -16,6 +20,7 @@ typedef enum
     MODE_UART_LAB,
     MODE_REACTION,
     MODE_MEMORY,
+    MODE_MENU,
     MODE_COUNT
 } BadgeMode;
 
@@ -75,6 +80,11 @@ static uint sequence_length = 0;
 static uint sequence_position = 0;
 static uint32_t random_seed = 0x67cafe;
 static uint64_t next_event_us = 0, reaction_started_us = 0;
+// Display-only record of each game's last finished round.
+static ViewNote reaction_note = NOTE_NONE, memory_note = NOTE_NONE;
+static uint last_reaction_ms = 0, memory_score = 0;
+static uint64_t unlocked_until_us = 0;
+#define UNLOCKED_SCREEN_US 3000000u
 // Timing seeds a game PRNG; this is not suitable for cryptographic secrets.
 static uint32_t next_random_number(void)
 {
@@ -87,8 +97,9 @@ static uint32_t next_random_number(void)
 // USB-only status gives the facilitator settings without putting hints on TX.
 static void print_usb_status(void)
 {
-    const char *names[] = {"LED pet", "UART lab", "Reaction", "Memory"};
+    const char *names[] = {"LED pet", "UART lab", "Reaction", "Memory", "Menu"};
     printf("Application: %s\r\n", names[current_mode]);
+    printf("OLED: %s\r\n", oled_present() ? "found" : "not found");
     if (current_mode == MODE_UART_LAB)
     {
         const UartTest *test = uart_test_current();
@@ -97,6 +108,10 @@ static void print_usb_status(void)
                (unsigned long)test->baud_rate, test->data_bits, test->parity, test->stop_bits);
         printf("A repeats; B changes test; MODE changes application.\r\n");
     }
+    else if (current_mode == MODE_MENU)
+    {
+        printf("Menu: A next item; B select. Pong: hold A/B, A+B quits.\r\n");
+    }
 }
 
 // This banner is USB-only: never add hints to the participant UART signal.
@@ -104,9 +119,11 @@ static void print_usb_controls(void)
 {
     printf("\r\nControls (button/component side, USB at the top):\r\n"
            "  Top = MODE. Bottom-left = A. Bottom-right = B.\r\n"
-           "  MODE: 1 blink LED pet; 2 UART lab; 3 Reaction; 4 Memory.\r\n"
+           "  MODE: 1 blink LED pet; 2 UART lab; 3 Reaction; 4 Memory; 5 Menu.\r\n"
            "  UART lab: A repeats; B selects the next of 3 tests.\r\n"
            "  LED pet: hold A/B to light the matching eye.\r\n"
+           "  Menu: A next item, B select (LED D3/D4, Pong, Rotate, Image).\r\n"
+           "  Pong: hold A down / B up; hold A+B for the menu. B leaves Image.\r\n"
            "\r\nGames:\r\n"
            "  Reaction: A starts. Wait for BOTH eyes, then press B quickly.\r\n"
            "  Early B loses. A retries. Time and best time appear here.\r\n"
@@ -141,7 +158,8 @@ static void select_next_mode(void)
         uart_set_baudrate(uart1, 115200);
         uart_set_format(uart1, 8, 1, UART_PARITY_NONE);
     }
-    // One/two/three/four eye blinks identify pet/UART/reaction/memory.
+    reaction_note = memory_note = NOTE_NONE;
+    // One to five eye blinks identify pet/UART/reaction/memory/menu.
     for (uint blink = 0; blink <= (uint)current_mode; blink++)
     {
         set_eyes(true, true);
@@ -149,6 +167,8 @@ static void select_next_mode(void)
         set_eyes(false, false);
         sleep_ms(120);
     }
+    if (current_mode == MODE_MENU)
+        menu_enter();
     print_usb_status();
     print_usb_controls();
 }
@@ -158,12 +178,19 @@ static void handle_console_command(char *text)
     if (!strcmp(text, "help"))
     {
         print_message("help info hint unlock <word> mode reset\r\nMODE cycles: LED pet / UART lab "
-                      "/ reaction / memory. USB: status clocks next repeat.\r\n");
+                      "/ reaction / memory / menu. USB: status clocks oled next repeat.\r\n");
         if (!reply_to_uart)
             print_usb_controls();
     }
     else if (!reply_to_uart && !strcmp(text, "clocks"))
         print_clock_diagnostics();
+    else if (!reply_to_uart && !strcmp(text, "oled"))
+        oled_print_diagnostics();
+    else if (!reply_to_uart && !strncmp(text, "oled ", 5))
+    {
+        oled_set_bus_speed((uint32_t)strtoul(text + 5, NULL, 10));
+        printf("OLED I2C speed request %s Hz; counters reset.\r\n", text + 5);
+    }
     else if (!reply_to_uart && !strcmp(text, "status"))
         print_usb_status();
     else if (!reply_to_uart && current_mode == MODE_UART_LAB && !strcmp(text, "next"))
@@ -174,9 +201,9 @@ static void handle_console_command(char *text)
     else if (!reply_to_uart && current_mode == MODE_UART_LAB && !strcmp(text, "repeat"))
         uart_test_transmit();
     else if (!strcmp(text, "info"))
-        print_message("RP2350 GreyCat; 2 LEDs; 3 buttons; external SPI NOR.\r\nLab record marker: "
-                      "GREYCAT_LAB_V1 (%c).\r\n",
-                      *(volatile const char *)lab_record);
+        print_message("RP2350 GreyCat; 2 LEDs; 3 buttons; external SPI NOR; OLED %s.\r\nLab record "
+                      "marker: GREYCAT_LAB_V1 (%c).\r\n",
+                      oled_present() ? "found" : "not found", *(volatile const char *)lab_record);
     else if (!strcmp(text, "hint"))
         print_message("Power-off storage can reveal what the console hides. Search the raw flash "
                       "dump for GREYCAT_LAB_V1; find unlock=.\r\n");
@@ -189,6 +216,7 @@ static void handle_console_command(char *text)
         {
             print_message("Unlocked! You recovered the training value from storage.\r\n");
             set_eyes(true, true);
+            unlocked_until_us = time_us_64() + UNLOCKED_SCREEN_US;
         }
         else
             print_message("Incorrect training value. Try hint.\r\n");
@@ -198,6 +226,7 @@ static void handle_console_command(char *text)
     else if (!strcmp(text, "reset"))
     {
         game_state = GAME_IDLE;
+        reaction_note = memory_note = NOTE_NONE;
         set_eyes(false, false);
         print_message("Game state reset.\r\n");
         if (!reply_to_uart)
@@ -241,11 +270,13 @@ static void update_reaction_game(uint pressed_buttons, uint64_t now_us)
         set_eyes(false, false);
         next_event_us = now_us + 1500000 + next_random_number() % 2500000;
         game_state = REACTION_WAITING;
+        reaction_note = NOTE_NONE;
         print_message("Wait for both eyes...\r\n");
     }
     if (game_state == REACTION_WAITING && (pressed_buttons & 2))
     {
         game_state = GAME_IDLE;
+        reaction_note = NOTE_TOO_EARLY;
         print_message("Too early! A to retry.\r\n");
     }
     if (game_state == REACTION_WAITING && now_us >= next_event_us)
@@ -261,11 +292,14 @@ static void update_reaction_game(uint pressed_buttons, uint64_t now_us)
             best_reaction_ms = reaction_ms;
         print_message("Reaction %u ms; best %u ms. A to retry.\r\n", reaction_ms, best_reaction_ms);
         game_state = GAME_IDLE;
+        last_reaction_ms = reaction_ms;
+        reaction_note = NOTE_RESULT;
         set_eyes(false, false);
     }
     else if (game_state == REACTION_GO && now_us - reaction_started_us > 10000000)
     {
         game_state = GAME_IDLE;
+        reaction_note = NOTE_TIMED_OUT;
         set_eyes(false, false);
         print_message("Timed out. A to retry.\r\n");
     }
@@ -280,6 +314,7 @@ static void update_memory_game(uint pressed_buttons, uint64_t now_us)
         memory_sequence[0] = next_random_number() & 1;
         sequence_position = 0;
         game_state = MEMORY_SHOW_EYE;
+        memory_note = NOTE_NONE;
         next_event_us = now_us + 500000;
     }
     if (game_state == MEMORY_SHOW_EYE && now_us >= next_event_us)
@@ -307,6 +342,8 @@ static void update_memory_game(uint pressed_buttons, uint64_t now_us)
             ((pressed_buttons & 2) ? 1u : 0u) != memory_sequence[sequence_position])
         {
             print_message("Wrong eye. Score %u. A to restart.\r\n", sequence_length - 1);
+            memory_score = sequence_length - 1;
+            memory_note = NOTE_WRONG;
             game_state = GAME_IDLE;
             set_eyes(false, false);
         }
@@ -325,6 +362,7 @@ static void update_memory_game(uint pressed_buttons, uint64_t now_us)
             if (sequence_length == 32)
             {
                 print_message("Perfect! 32 rounds completed.\r\n");
+                memory_note = NOTE_PERFECT;
                 game_state = GAME_IDLE;
             }
             else
@@ -361,8 +399,67 @@ static void update_current_mode(uint pressed_buttons, uint held_buttons, uint64_
     case MODE_MEMORY:
         update_memory_game(pressed_buttons, now_us);
         break;
+    case MODE_MENU:
+        menu_update(pressed_buttons, held_buttons, now_us);
+        break;
     default:
         break;
+    }
+}
+
+_Static_assert(MODE_LED_PET == (int)VIEW_PET && MODE_UART_LAB == (int)VIEW_UART_LAB &&
+                   MODE_REACTION == (int)VIEW_REACTION && MODE_MEMORY == (int)VIEW_MEMORY &&
+                   MODE_MENU == (int)VIEW_MENU,
+               "BadgeMode and ViewMode must list modes in the same order");
+
+// Snapshot the state the OLED shows. Zero the whole struct first: the display
+// compares views with memcmp, which also compares padding bytes.
+static void fill_display_view(DisplayView *view, uint64_t now_us)
+{
+    memset(view, 0, sizeof *view);
+    view->mode = (uint8_t)current_mode; // BadgeMode and ViewMode share an order
+    view->unlocked = now_us < unlocked_until_us;
+    // set_eyes() swaps the physical LEDs, so read them back in A/B order here.
+    view->eye_a = gpio_get_out_level(LED_B);
+    view->eye_b = gpio_get_out_level(LED_A);
+    view->uart_test = (uint8_t)uart_test_current_index();
+    view->uart_test_count = (uint8_t)uart_test_count();
+    switch (game_state)
+    {
+    case REACTION_WAITING:
+        view->phase = PHASE_WAITING;
+        break;
+    case REACTION_GO:
+        view->phase = PHASE_GO;
+        break;
+    case MEMORY_SHOW_EYE:
+    case MEMORY_GAP:
+        view->phase = PHASE_WATCH;
+        break;
+    case MEMORY_WAIT_FOR_INPUT:
+    case MEMORY_INPUT_FEEDBACK:
+        view->phase = PHASE_YOUR_TURN;
+        break;
+    default:
+        view->phase = PHASE_IDLE;
+        break;
+    }
+    if (current_mode == MODE_REACTION)
+    {
+        view->note = (uint8_t)reaction_note;
+        view->last_ms = last_reaction_ms;
+        view->best_ms = best_reaction_ms == 99999 ? 0 : best_reaction_ms;
+    }
+    else if (current_mode == MODE_MEMORY)
+    {
+        view->note = (uint8_t)memory_note;
+        view->memory_position = (uint8_t)sequence_position;
+        view->memory_length = (uint8_t)sequence_length;
+        view->memory_score = (uint8_t)memory_score;
+    }
+    else if (current_mode == MODE_MENU)
+    {
+        view->menu_revision = menu_revision();
     }
 }
 
@@ -371,6 +468,9 @@ int main(void)
 {
     board_init();
     uart_test_select(0);
+    // Starts the OLED worker on core 1; a missing display costs core 0 nothing.
+    oled_init();
+    display_init(time_us_64());
     sleep_ms(300);
     bool usb_was_connected = false;
     char command_lines[2][96] = {{0}};
@@ -435,6 +535,10 @@ int main(void)
             stable_buttons = raw_buttons;
         }
         update_current_mode(pressed_buttons, stable_buttons, now_us);
+        // Redraw only on change; core 1 keeps sending the latest picture.
+        DisplayView view;
+        fill_display_view(&view, now_us);
+        display_update(&view, now_us);
         sleep_ms(1);
     }
 }

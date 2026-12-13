@@ -1,6 +1,6 @@
 # Build from source
 
-The editable application code is `target.c`, `reader.c`, `uart_tests.c`, `uart_tests.h`, `common.h` and `boards/greycat.h`. `host/greycat.py` is the acquisition/console utility. `CMakeLists.txt` defines both images.
+The editable application code is `target.c`, `reader.c`, `uart_tests.c`, `uart_tests.h`, `common.h` and `boards/greycat.h`. The optional OLED support for TARGET is in `oled/` (`oled.c`, `display.c`, `menu.c`, their headers and `font8x8.h`); it links `hardware_i2c` and `pico_multicore` into the target only. The OLED worker runs on core 1; everything else stays on core 0. `host/greycat.py` is the acquisition/console utility. `CMakeLists.txt` defines both images.
 
 ## Dependencies
 

@@ -12,6 +12,7 @@ Press MODE and count the eye blinks. The count tells you the mode you have just 
 - 2 blinks: UART lab.
 - 3 blinks: Reaction game.
 - 4 blinks: Memory game.
+- 5 blinks: Menu.
 
 The order loops. After reset, the target starts directly in UART lab test 1 without a mode announcement. Pressing MODE from there enters Reaction and gives 3 blinks.
 
@@ -49,4 +50,23 @@ Pressing B before the eyes light up loses the round. Waiting over 10 seconds aft
 
 A wrong button, or pressing both together, ends the game. The console prints how many rounds you completed. Press A to restart. Completing 32 rounds prints a perfect result. MODE leaves the game at any point.
 
-The buzzer is not driven by this firmware. These games use only the eyes and buttons.
+## Menu
+
+The menu is the MicroPython demo's menu, ported to this firmware. It is easiest to use with the optional OLED fitted. Without a display, the LED items still work, and the selected item and Pong scores are printed on the target USB console.
+
+1. Enter the mode with 5 blinks.
+2. A moves to the next item and B selects it:
+   - LED D3 / LED D4 toggle that eye.
+   - Pong starts a game against the badge.
+   - Rotate switches the display between portrait and landscape.
+   - Image shows a smiley.
+3. Pong: hold A to move your paddle down and B to move it up. First to 5 wins. Hold A and B together to return to the menu.
+4. On the Pong result screen and the image, B returns to the menu.
+
+MODE leaves the menu at any point.
+
+## OLED
+
+With the optional OLED fitted, each mode also shows its state on screen: the eyes in LED pet, the test number in UART lab (never its settings), and the game state and scores in Reaction and Memory. The games work the same without it.
+
+The buzzer is not driven by this firmware. These games use only the eyes, buttons and the optional display.

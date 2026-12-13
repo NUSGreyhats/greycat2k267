@@ -1,6 +1,6 @@
 # GreyCat workshop firmware
 
-Updated 8 December 2026 for the RP2350 QFN-60 GreyCat design in the supplied repository. No OLED is required.
+Updated 8 December 2026 for the RP2350 QFN-60 GreyCat design in the supplied repository. No OLED is required. TARGET drives an optional SSD1306 OLED (see "Optional OLED" below) and behaves the same without one.
 
 ## Status
 
@@ -24,14 +24,50 @@ TARGET now starts in UART lab mode. See `UART_LAB.md` for the complete exercise 
 
 - A = bottom-left button, SW2, GP19 (viewed from the button side with MODE above). In UART mode it repeats the current transmission.
 - B = bottom-right button, SW6, GP20. In UART mode it selects the next of three tests.
-- MODE = top button, SW7, GP21. It cycles LED pet -> UART lab -> reaction -> memory -> LED pet. One/two/three/four blinks identify those modes respectively. Reset starts directly in UART lab, without a mode blink announcement.
+- MODE = top button, SW7, GP21. It cycles LED pet -> UART lab -> reaction -> memory -> menu -> LED pet. One/two/three/four/five blinks identify those modes respectively. Reset starts directly in UART lab, without a mode blink announcement.
 - Eye paired with A/left = D4, GP1. Eye paired with B/right = D3, GP29. The target swaps the original physical LED order in set_eyes().
 
 The three tests use 9600/8N1, 38400/7E1 and 115200/8O2. They repeat every two seconds. Participants work in pairs using TARGET and READER, and change PuTTY settings on READER USB to recover messages. Only the facilitator needs an AD3 to demonstrate the GP4 waveform on the shared screen. No fixed-baud debug banner is mixed into the exercise signal.
 
 The optional LED pet, reaction game and memory game remain available. In pet mode hold A/B to light the eyes. In reaction mode A starts and B reacts when both eyes light. In memory mode A starts, then A/B repeat the eye sequence. Game text, scores and a controls banner go to target USB. See `GAMES.md` for the full instructions. The eye/button interaction needs no laptop or OLED; reading numerical scores needs a serial terminal.
 
+Menu mode (five blinks) is the MicroPython demo's menu ported to C: LED D3, LED D4, Pong, Rotate and Image. In the menu A moves to the next item and B selects. In Pong hold A to move down and B to move up; hold A+B to return to the menu. B leaves Image and the Pong result screen. MODE always leaves the menu.
+
 The buzzer is left undriven until its hardware is verified. A display is not required.
+
+## Optional OLED
+
+TARGET drives a 128x64 SSD1306 OLED on I2C1: SDA GP26, SCL GP27, address 0x3C, 300 kHz, with the internal pull-ups enabled (the PCB has no I2C pull-up resistors). READER does not use it. The code lives in `oled/`:
+
+- `oled.c`/`oled.h`: the driver.
+- `display.c`/`display.h`: the screen for each mode.
+- `menu.c`/`menu.h`: the menu, Pong and the image.
+- `font8x8.h`: MicroPython's 8x8 font, MIT licence.
+
+The display shows a "Hello I'm GreyCat" splash at boot, then a screen for the current mode:
+
+- LED pet: the two eyes.
+- UART lab: the test number and the A/B controls only. Baud rate, framing and messages are never shown, because they are the exercise's answers.
+- Reaction and memory: the game state and scores.
+- Menu: the menu screens.
+- A correct `unlock` shows an "UNLOCKED" screen for 3 seconds.
+
+It works like the MicroPython demo: a worker on core 1 sends the whole picture to the panel continuously, about 45 frames per second. Each command is its own transfer, followed by the full 1 KB frame in one transfer. The main loop on core 0 only draws into RAM, and only when something changes.
+
+Continuous sending is needed. A picture sent once vanished after a short while on the bench, and resending repairs any glitch within one frame. On the bench at 300 kHz, 506 frames were sent with no failures.
+
+The badge must not depend on the display:
+
+- **No waiting on core 0:** all I2C traffic is on core 1. Buttons, UART timing and games are unaffected whether or not a panel is fitted.
+- **Timeouts:** every I2C transfer has a timeout. A one-off failure is repaired by the next frame. After five failed frames in a row, the panel is treated as missing and reconnected.
+- **Hot-plug:** while the panel is missing, core 1 re-checks every 2 seconds, so a panel plugged in later starts working without a reset.
+
+USB `status` and the `info` command report `OLED: found` or `not found`.
+
+Facilitator commands on TARGET USB:
+
+- `oled` prints the connection counters, the SDA/SCL idle levels and an I2C address scan.
+- `oled <hz>` changes the I2C speed until the next reset (for example `oled 100000`). It also resets the counters, so you can compare reliability.
 
 ## First console check
 
