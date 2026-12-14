@@ -31,7 +31,7 @@ For another machine, obtain the dependencies and pass their paths explicitly:
 
 The source uses consistent formatting and explanatory comments, following the named-mode approach in the older Hackbadge firmware. `uart_tests.c` holds the editable UART lesson.
 
-`clock_diagnostics.c` implements the target's USB-only `clocks` command. Its two runtime initialization hooks use priorities 00499 and 00501 around SDK 2.3.1's clock initialization at 00500. The hooks only save registers; USB printing and frequency counting occur later on command. Check those priorities when upgrading the SDK. The command reports live QMI memory-window-0 read settings, rather than the reader application's unrelated SPI1 settings.
+`clock_diagnostics.c` implements the target's USB-only `clocks` command. Its two runtime initialization hooks use priorities 00499 and 00501 around SDK 2.3.1's clock initialization at 00500. The hooks only save registers; USB printing and frequency counting occur later on command. Check those priorities when upgrading the SDK. The command reports live QMI memory-window-0 read settings, rather than the reader application's separate software SPI bus.
 
 The script configures the custom GreyCat board, compiles both applications, packages each ELF into RP2350 Arm Secure UF2 with the picotool absolute-block workaround, inspects metadata and runs `verify_release.py`. That check compares the UF2 application bytes to the compiled binaries and confirms the training record is present. It writes hashes and the current exercise offset to `release/build-manifest.json`.
 

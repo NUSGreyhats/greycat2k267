@@ -96,6 +96,9 @@ def main():
     uart_parser.add_argument("--baud", type=int, default=115200,
                              help="Physical target UART baud, determined from its waveform")
     dump = sub.add_parser("dump")
+    dump.add_argument("--passes", type=int, choices=(1, 2), default=2,
+                      help="2 = read twice and compare (default); 1 = single CRC-checked pass, about twice as fast")
+    dump.add_argument("--clock", type=int, default=0, help="Flash SPI clock in Hz (5000-100000); 0 keeps the reader default")
     dump.add_argument("--offset", type=lambda s: int(s, 0), default=0)
     dump.add_argument("--length", type=lambda s: int(s, 0), default=256 * 1024)
     dump.add_argument("--out", type=Path, default=Path("capture"))
@@ -141,6 +144,11 @@ def main():
                 port.write(b"\x1d")
             return
         try:
+            clock_reply = request(port, f"CLOCK {args.clock}") if args.clock else ""
+            if args.clock and not clock_reply.startswith("OK CLOCK "):
+                raise RuntimeError(f"Reader rejected the requested clock: {clock_reply}")
+            if args.clock:
+                print(clock_reply, flush=True)
             if request(port, "ARM") != "OK ARMED":
                 raise RuntimeError("Reader did not arm")
             jedec = request(port, "ID")
@@ -152,10 +160,10 @@ def main():
                 data = acquire(port, args.offset, args.length)
                 (args.out / f"read-{i}.bin").write_bytes(data)
                 reads.append(data)
-            match = reads[0] == reads[1]
+            match = len(set(reads)) == 1
             manifest = {
                 "reader": identity, "jedec": jedec, "base_offset": args.offset,
-                "length": args.length, "two_reads_match": match,
+                "length": args.length, "passes": args.passes, "two_reads_match": match if args.passes == 2 else None,
                 "sha256": [hashlib.sha256(d).hexdigest() for d in reads],
                 "crc32": [f"{zlib.crc32(d):08X}" for d in reads],
                 "acquired_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -163,7 +171,7 @@ def main():
             (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
             if not match:
                 raise RuntimeError("The two reads differ. Original reads saved; check contacts, power, reset and bus mode.")
-            print("PASS: byte counts and CRCs valid; both reads match.")
+            print("PASS: byte counts and CRCs valid; both reads match." if args.passes == 2 else "PASS: byte count and CRC valid (single pass; compare against another read to confirm).")
             print("SHA-256:", manifest["sha256"][0])
             print("Saved:", args.out.resolve())
             print("Open read-1.bin in a hex editor and search ASCII GREYCAT_LAB_V1.")

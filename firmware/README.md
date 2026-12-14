@@ -155,25 +155,40 @@ The target flash is U6, Winbond W25Q128JVSIQ, 16 MiB, SOIC-8. The PCB LCSC prope
 
 With power disconnected, prepare and check these connections:
 
-- TARGET U6 pin 1 CS# -> READER GP17, J7 pad 12.
-- TARGET U6 pin 6 CLK -> READER GP14, J7 pad 6.
-- TARGET U6 pin 5 DI/IO0 -> READER GP15 MOSI, J7 pad 8.
-- TARGET U6 pin 2 DO/IO1 -> READER GP12 MISO, labelled GP12 on J7.
-- TARGET U6 pin 4 GND -> READER GND, J7 pad 3 or 4.
+- TARGET U6 pin 1 CS# -> READER GP13, J7 pad 11.
+- TARGET U6 pin 2 DO/IO1 -> READER GP12, J7 pad 9.
+- TARGET U6 pin 3 IO2 -> READER GP11, J7 pad 7.
+- TARGET U6 pin 5 DI/IO0 -> READER GP14, J7 pad 6.
+- TARGET U6 pin 6 CLK -> READER GP15, J7 pad 8.
+- TARGET U6 pin 7 IO3 -> READER GP16, J7 pad 10.
+- TARGET GND -> READER GND, J7 pad 3 or 4.
 
-Each badge is powered by its own USB cable. Do not connect their 3.3 V rails together. Check that the target flash has 3.3 V from its own badge. Check U6 pin-1 orientation, continuity and adjacent-pin shorts before powering the setup. Secure and strain-relieve the wires.
+Each badge is powered by its own USB cable. Do not connect their 3.3 V rails
+alongside the two USB connections. Check that the target flash has 3.3 V from
+its own badge. Check U6 pin-1 orientation, continuity and adjacent-pin shorts.
 
-Pin correction, 10 December 2026: the earlier reader used GP16 for MISO, but GP16 is an SPI0 RX pin and cannot feed this SPI1 receiver. Reflash the corrected reader and move that one lead to GP12 (SPI1 RX). STATUS now reports READER 1.1 and MISO12. CLK GP14, MOSI GP15 and manually driven CS GP17 stay the same. The source now checks the SPI1 signal pin choices at compile time.
+Hold TARGET SW10 RESET throughout the flash read. READER must keep running. All
+six signal pins start as inputs. `ARM` first checks for CS/CLK activity, then
+attempts to exit continuous-read mode and sends flash reset commands; `RELEASE`
+returns all pins to inputs. A quiet bus does not prove reset is held. Transfers
+use software SPI mode 0 at 20 kHz by default. The speed is configurable: `CLOCK <Hz>`
+(5000-100000, before `ARM`) or `greycat.py dump --clock <Hz>`. The reader rounds to a whole
+microsecond half period, so it replies with the real rate (for example `OK CLOCK 31250`).
+On the test harness, 20, 30, 40, 50, 60, 80 and 100 kHz all matched a reference over 64 KiB, but an
+earlier 50 kHz run returned consistent wrong data, so check a fast dump against a slow one. `greycat.py
+dump --passes 1` skips the second host pass (about twice as fast); each chunk is still read
+twice by the reader. `READ` requires three matching
+`EF4018` IDs, compares repeated chunk reads and releases pins on errors or
+cancellation. Disconnect or power down before changing the harness.
 
-Hold TARGET SW10 RESET throughout the flash read. READER must keep running. The reader starts with its four SPI harness pins as inputs; `ARM` enables SPI1 at 100 kHz, mode 0, and `RELEASE` returns those pins to inputs. Disconnect or power down before changing the harness. A clamped reset is the planned method, but actual bus release and repeatable reads still require verification on this board revision.
-
-For the selected W25Q128JVSIQ, QE is factory fixed to 1, pins 3 and 7 are IO2/IO3, and HOLD is disabled. Standard SPI still works. Our reader does not use those two pins: leave their existing PCB connections alone and do not add WP/HOLD pull-ups for this selected part. An actually substituted IM/JM variant would require reassessment; the generic schematic's DTR datasheet link must not be mistaken for evidence of that substitution.
-
-Minimum flash breakout: four wires from U6 pins 1, 2, 5 and 6, plus target ground from a convenient J6/J7 ground pad instead of soldering directly to U6 pin 4. No wire from U6 pin 8 to the reader is required with both badges USB-powered. Pin 8 can be checked with a multimeter for local 3.3 V. Keep unused pins and leads insulated. Identify pin 1 using the chip's index mark; top-view numbering runs 1-4 down one side and 5-8 back up the opposite side.
+For the selected W25Q128JVSIQ, pins 3 and 7 are IO2/IO3. They are driven high
+by the reader for the recovery sequence and while reading. Preserve their
+existing target-board connections; do not use this procedure with an unknown
+flash or an active target. Six signal wires and common ground are needed.
 
 If U1 PSRAM is fitted, its select must remain high while the target is reset. The PCB already provides R16, a 10 kOhm pull-up from U1 pin 1 / the U1 side of JP10 to 3.3 V. Confirm R16 is populated before considering another pull-up; if fitted and intact, no extra PSRAM-select resistor is needed. Both programs also drive GP0 high while running. No bridge cutting is part of the initial setup.
 
-Expected JEDEC ID: `EF4018`. All FF, all 00 or inconsistent IDs are failures to diagnose. The reader provides no flash write/erase commands and does not automatically issue reset/mode-change commands to the target flash. Known limitation: the boot-ROM-selected flash mode/divider has not been read back. If the flash is in a continuous-read state, holding MCU reset alone may leave it in that state. A verified mode-exit/power-up procedure is still required before this extraction path can be called ready. If the ID fails despite correct power/wiring/reset, check protocol state and capture the bus before changing firmware assumptions.
+Expected JEDEC ID: `EF4018`. All FF, all 00 or inconsistent IDs are failures to diagnose. The reader provides no flash write/erase commands. ARM performs a continuous-read exit sequence and sends flash reset commands; the target must remain in reset. The recovery sequence and in-circuit bus ownership still require hardware verification. If the ID fails despite correct power/wiring/reset, check protocol state and capture the bus before changing firmware assumptions.
 
 ## Save a verified flash capture
 
@@ -220,7 +235,7 @@ After the utility finishes, confirm READER `STATUS` reports `ARMED=0`, power dow
 
 - Two badges, labelled TARGET and READER.
 - Two USB data cables for the badges, plus the AD3's USB data cable. Provide enough laptop ports or a hub for all three devices when capturing waveforms.
-- About ten short signal/ground leads for one complete test setup at a time. Receive-only UART between badges uses two leads; a third lead enables commands back to the target. Flash between badges uses five leads, and observing all four SPI signals with AD3 needs four more signal connections plus AD3 ground. The AD3 flywire harness can provide its own capture leads.
+- About ten short signal/ground leads for one complete test setup at a time. Receive-only UART between badges uses two leads; a third lead enables commands back to the target. Flash between badges uses seven leads, and observing all four SPI signals with AD3 needs four more signal connections plus AD3 ground. The AD3 flywire harness can provide its own capture leads.
 - AD3 with its flywire/probe leads and WaveForms installed. Use logic-analyzer inputs to observe the bus while the reader drives it; do not enable a second set of driven outputs on the same signals. The AD3 is useful for the waveform lesson and troubleshooting, but the reader performs the flash acquisition.
 - Multimeter for supply/continuity/short checks.
 - Insulated clamp that reliably holds TARGET RESET.

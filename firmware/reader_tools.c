@@ -13,12 +13,18 @@
 #include <string.h>
 
 #define TARGET_FLASH_BYTES (16u * 1024u * 1024u)
-#define FLASH_CS_PIN 17
-#define FLASH_CLOCK_PIN 14
-#define FLASH_MOSI_PIN 15
+#define FLASH_CS_PIN 13
+#define FLASH_CLOCK_PIN 15
+#define FLASH_MOSI_PIN 14
 #define FLASH_MISO_PIN 12
-_Static_assert(FLASH_CLOCK_PIN % 16 == 14 && FLASH_MOSI_PIN % 16 == 15 &&
-               FLASH_MISO_PIN % 16 == 12, "External flash must use SPI1");
+#define FLASH_IO2_PIN 11
+#define FLASH_IO3_PIN 16
+#ifndef FLASH_HALF_PERIOD_US
+// 20 kHz. 50 kHz returned consistent but wrong data (dropped bits) on the test wiring.
+#define FLASH_HALF_PERIOD_US 25u
+#endif
+#define FLASH_READ_CHUNK 64u
+static uint32_t flash_half_period_us = FLASH_HALF_PERIOD_US;
 
 #define QUEUE_SIZE 2048u
 #define QUEUE_MASK (QUEUE_SIZE - 1u)
@@ -41,6 +47,9 @@ static uint32_t read_offset, read_length, read_done, read_crc;
 static char read_line[88];
 static uint read_line_count, read_line_sent, read_chunk_count;
 static bool read_final;
+static uint8_t flash_current[FLASH_READ_CHUNK], flash_previous[FLASH_READ_CHUNK];
+static uint flash_chunk_size, flash_chunk_sent, flash_attempts;
+static bool flash_chunk_verified;
 static char command_line[128];
 static uint command_length;
 static bool command_overflow;
@@ -177,34 +186,38 @@ static void follow_putty_uart_settings(void)
     configure_uart();
 }
 
-// CS is active LOW. A short delay gives the external wiring time to settle.
+// Six-wire bit-banged SPI mode 0. Target must remain powered and in reset.
+static uint8_t flash_transfer(uint8_t byte)
+{
+#ifdef READER_TOOLS_TEST
+    return fake_flash_transfer(byte);
+#else
+    uint8_t result = 0;
+    for (int bit = 7; bit >= 0; --bit)
+    {
+        gpio_put(FLASH_MOSI_PIN, (byte >> bit) & 1u);
+        busy_wait_us_32(flash_half_period_us);
+        gpio_put(FLASH_CLOCK_PIN, true);
+        busy_wait_us_32(flash_half_period_us);
+        result = (uint8_t)((result << 1) | gpio_get(FLASH_MISO_PIN));
+        gpio_put(FLASH_CLOCK_PIN, false);
+    }
+    return result;
+#endif
+}
 static void select_flash_chip(bool on)
 {
     gpio_put(FLASH_CS_PIN, !on);
+#ifdef READER_TOOLS_TEST
+    fake_flash_select(on);
+#endif
     busy_wait_us_32(2);
 }
-static void arm_flash_interface(void)
-{
-    // Call only after explicit ARM. Before ARM all harness pins are inputs.
-    gpio_put(FLASH_CS_PIN, 1);
-    gpio_set_dir(FLASH_CS_PIN, GPIO_OUT);
-    spi_init(spi1, 100000);
-    spi_set_format(spi1, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
-    gpio_set_function(FLASH_CLOCK_PIN, GPIO_FUNC_SPI);
-    gpio_set_function(FLASH_MOSI_PIN, GPIO_FUNC_SPI);
-    gpio_set_function(FLASH_MISO_PIN, GPIO_FUNC_SPI);
-    flash_interface_armed = true;
-}
-// Release all four harness signals before the target MCU is allowed to run.
 static void release_flash_interface(void)
 {
-    if (flash_interface_armed)
-    {
-        gpio_put(FLASH_CS_PIN, 1);
-        spi_deinit(spi1);
-    }
-    const uint pins[] = {FLASH_CS_PIN, FLASH_CLOCK_PIN, FLASH_MOSI_PIN, FLASH_MISO_PIN};
-    for (uint i = 0; i < 4; i++)
+    const uint pins[] = {FLASH_CS_PIN, FLASH_CLOCK_PIN, FLASH_MOSI_PIN,
+                         FLASH_MISO_PIN, FLASH_IO2_PIN, FLASH_IO3_PIN};
+    for (uint i = 0; i < sizeof pins / sizeof pins[0]; ++i)
     {
         gpio_init(pins[i]);
         gpio_set_dir(pins[i], GPIO_IN);
@@ -212,20 +225,63 @@ static void release_flash_interface(void)
     }
     flash_interface_armed = false;
 }
-// 0x9F returns manufacturer, memory type and capacity; expected EF 40 18.
+static bool arm_flash_interface(void)
+{
+    release_flash_interface();
+    bool cs = gpio_get(FLASH_CS_PIN), clk = gpio_get(FLASH_CLOCK_PIN);
+    for (uint i = 0; i < 5000; ++i)
+        if (gpio_get(FLASH_CS_PIN) != cs || gpio_get(FLASH_CLOCK_PIN) != clk)
+            return false;
+    gpio_put(FLASH_CS_PIN, true); gpio_set_dir(FLASH_CS_PIN, GPIO_OUT);
+    gpio_put(FLASH_CLOCK_PIN, false); gpio_set_dir(FLASH_CLOCK_PIN, GPIO_OUT);
+    const uint lines[] = {FLASH_IO2_PIN, FLASH_MISO_PIN, FLASH_MOSI_PIN, FLASH_IO3_PIN};
+    for (uint i = 0; i < sizeof lines / sizeof lines[0]; ++i)
+    {
+        gpio_put(lines[i], true);
+        gpio_set_dir(lines[i], GPIO_OUT);
+    }
+    select_flash_chip(true);
+    for (uint i = 0; i < 16; ++i)
+    {
+        gpio_put(FLASH_CLOCK_PIN, true); busy_wait_us_32(flash_half_period_us);
+        gpio_put(FLASH_CLOCK_PIN, false); busy_wait_us_32(flash_half_period_us);
+    }
+    select_flash_chip(false);
+    gpio_set_dir(FLASH_MISO_PIN, GPIO_IN);
+    gpio_pull_up(FLASH_MISO_PIN);
+    select_flash_chip(true); flash_transfer(0x66); select_flash_chip(false);
+    select_flash_chip(true); flash_transfer(0x99); select_flash_chip(false);
+    busy_wait_us_32(100);
+    flash_interface_armed = true;
+    return true;
+}
 static void read_jedec_id(uint8_t data[3])
 {
-    uint8_t byte = 0x9f;
     select_flash_chip(true);
-    spi_write_blocking(spi1, &byte, 1);
-    spi_read_blocking(spi1, 0, data, 3);
+    flash_transfer(0x9f);
+    for (uint i = 0; i < 3; ++i) data[i] = flash_transfer(0);
     select_flash_chip(false);
 }
 static bool target_flash_matches_expected_id(void)
 {
     uint8_t data[3];
-    read_jedec_id(data);
-    return data[0] == 0xef && data[1] == 0x40 && data[2] == 0x18;
+    for (uint i = 0; i < 3; ++i)
+    {
+        read_jedec_id(data);
+        if (data[0] != 0xef || data[1] != 0x40 || data[2] != 0x18)
+            return false;
+    }
+    return true;
+}
+static void read_flash_chunk(uint32_t address, uint8_t *data, uint count)
+{
+    select_flash_chip(true);
+    flash_transfer(0x03);
+    flash_transfer((uint8_t)(address >> 16));
+    flash_transfer((uint8_t)(address >> 8));
+    flash_transfer((uint8_t)address);
+    for (uint i = 0; i < count; ++i) data[i] = flash_transfer(0);
+    select_flash_chip(false);
 }
 // Standard reflected CRC32, matching Python zlib.crc32 on the host.
 static uint32_t update_crc32(uint32_t crc, uint8_t data)
@@ -301,6 +357,7 @@ static bool handle_command(char *command_line)
                "\r\nEXTERNAL FLASH - READ ONLY\r\n"
                "  ARM              Enable the external SPI flash interface\r\n"
                "  ID               Read the flash identification\r\n"
+               "  CLOCK <Hz>       Flash SPI clock 5000-100000 (default 20000); set before ARM\r\n"
                "  READ <off> <len>  Read bytes; use decimal or 0x hexadecimal\r\n"
                "  RELEASE          Return flash signals to inputs\r\n"
                "                   Hold the other target in RESET while armed.\r\n"
@@ -314,10 +371,10 @@ static bool handle_command(char *command_line)
                "\r\nOn the combined badge, EXIT or MODE returns to the badge console.\r\n"
                "Use uppercase commands and press Enter.\r\n");
     else if (!strcmp(command_name, "STATUS"))
-        printf("READER 1.1 SPI1 100000 MODE0 CS%u CLK%u MOSI%u MISO%u ARMED=%u UART1 TX4 RX5 %lu "
+        printf("READER 1.1 BITBANG %lu MODE0 CS%u CLK%u MOSI%u MISO%u IO2=11 IO3=16 ARMED=%u UART1 TX4 RX5 %lu "
                "%u%c%u AUTO=%u SUPPORTED=%u RXERR=%lu RXDROP=%lu TXDROP=%lu\r\n",
-               FLASH_CS_PIN, FLASH_CLOCK_PIN, FLASH_MOSI_PIN, FLASH_MISO_PIN,
-               flash_interface_armed, (unsigned long)uart_baud_rate, uart_data_bits,
+               (unsigned long)(500000u / flash_half_period_us), FLASH_CS_PIN, FLASH_CLOCK_PIN, FLASH_MOSI_PIN,
+               FLASH_MISO_PIN, flash_interface_armed, (unsigned long)uart_baud_rate, uart_data_bits,
                uart_parity_letter, uart_stop_bits, follow_usb_settings,
                receiver_settings_supported, (unsigned long)uart_receive_errors,
                (unsigned long)rx_overruns, (unsigned long)tx_overruns);
@@ -351,10 +408,25 @@ static bool handle_command(char *command_line)
         uart_baud_rate = requested_baud;
         printf("OK UART %lu 8N1\r\n", (unsigned long)uart_baud_rate);
     }
+    else if (!strcmp(command_name, "CLOCK"))
+    {
+        char *hz_text = strtok_r(NULL, " ", &context);
+        uint32_t hz;
+        if (flash_interface_armed || !parse_unsigned_integer(hz_text, &hz) || strtok_r(NULL, " ", &context) ||
+            hz < 5000 || hz > 100000)
+        {
+            printf("ERR CLOCK 5000-100000 Hz, set before ARM\r\n");
+            return false;
+        }
+        flash_half_period_us = 500000u / hz;
+        printf("OK CLOCK %lu\r\n", (unsigned long)(500000u / flash_half_period_us));
+    }
     else if (!strcmp(command_name, "ARM"))
     {
-        arm_flash_interface();
-        printf("OK ARMED\r\n");
+        if (arm_flash_interface())
+            printf("OK ARMED\r\n");
+        else
+            printf("ERR bus active; hold target reset\r\n");
     }
     else if (!strcmp(command_name, "RELEASE"))
     {
@@ -377,6 +449,8 @@ static bool handle_command(char *command_line)
         uint8_t data[3];
         read_jedec_id(data);
         printf("ID %02X%02X%02X\r\n", data[0], data[1], data[2]);
+        if (data[0] != 0xef || data[1] != 0x40 || data[2] != 0x18)
+            release_flash_interface();
     }
     else if (!strcmp(command_name, "READ"))
     {
@@ -392,6 +466,7 @@ static bool handle_command(char *command_line)
         }
         if (!flash_interface_armed || !target_flash_matches_expected_id())
         {
+            release_flash_interface();
             printf("ERR need ARM and W25Q128JV ID EF4018; check power/reset/wiring\r\n");
             return false;
         }
@@ -401,6 +476,8 @@ static bool handle_command(char *command_line)
         read_crc = 0xffffffff;
         reading = true;
         read_line_count = read_line_sent = 0;
+        flash_chunk_size = flash_chunk_sent = flash_attempts = 0;
+        flash_chunk_verified = false;
         leds(true, false);
         printf("BEGIN %08lX %lu\r\n", (unsigned long)offset, (unsigned long)length);
         stdio_flush();
@@ -415,8 +492,7 @@ static void poll_read(void)
     uint32_t saved = save_and_disable_interrupts();
     uint space = tud_cdc_write_available();
     restore_interrupts(saved);
-    if (!space)
-        return;
+    if (!space) return;
     if (!read_line_count)
     {
         read_line_sent = 0;
@@ -429,37 +505,57 @@ static void poll_read(void)
         }
         else
         {
-            uint32_t address = read_offset + read_done;
-            uint count = read_length - read_done;
-            if (count > 32)
-                count = 32;
-            uint8_t data[32], command[] = {3, address >> 16, address >> 8, address};
-            select_flash_chip(true);
-            spi_write_blocking(spi1, command, sizeof command);
-            spi_read_blocking(spi1, 0, data, count);
-            select_flash_chip(false);
-            int n = snprintf(read_line, sizeof read_line, "@%08lX ", (unsigned long)address);
+            if (!flash_chunk_size)
+            {
+                flash_chunk_size = read_length - read_done;
+                if (flash_chunk_size > FLASH_READ_CHUNK) flash_chunk_size = FLASH_READ_CHUNK;
+                flash_chunk_sent = flash_attempts = 0;
+                flash_chunk_verified = false;
+                read_flash_chunk(read_offset + read_done, flash_previous, flash_chunk_size);
+                return;
+            }
+            if (!flash_chunk_verified)
+            {
+                read_flash_chunk(read_offset + read_done, flash_current, flash_chunk_size);
+                if (memcmp(flash_previous, flash_current, flash_chunk_size))
+                {
+                    memcpy(flash_previous, flash_current, flash_chunk_size);
+                    if (++flash_attempts >= 8)
+                    {
+                        reading = false;
+                        release_flash_interface();
+                        printf("ERR unstable flash data\r\n> ");
+                    }
+                    return;
+                }
+                flash_chunk_verified = true;
+            }
+            uint count = flash_chunk_size - flash_chunk_sent;
+            if (count > 32) count = 32;
+            int n = snprintf(read_line, sizeof read_line, "@%08lX ",
+                             (unsigned long)(read_offset + read_done));
             for (uint i = 0; i < count; ++i)
             {
-                n += snprintf(read_line + n, sizeof read_line - (size_t)n, "%02X", data[i]);
-                read_crc = update_crc32(read_crc, data[i]);
+                uint8_t byte = flash_current[flash_chunk_sent + i];
+                n += snprintf(read_line + n, sizeof read_line - (size_t)n, "%02X", byte);
+                read_crc = update_crc32(read_crc, byte);
             }
-            read_line[n++] = '\r';
-            read_line[n++] = '\n';
+            read_line[n++] = '\r'; read_line[n++] = '\n';
             read_line_count = (uint)n;
             read_chunk_count = count;
         }
     }
-    // A hex row is longer than the default 64-byte USB TX FIFO. Stream it
-    // across polls instead of waiting for an impossible whole-row reservation.
     uint count = read_line_count - read_line_sent;
-    if (count > space)
-        count = space;
-    if (usb_write(read_line + read_line_sent, count))
-        read_line_sent += count;
+    if (count > space) count = space;
+    if (usb_write(read_line + read_line_sent, count)) read_line_sent += count;
     if (read_line_sent == read_line_count)
     {
         read_done += read_chunk_count;
+        if (read_chunk_count)
+        {
+            flash_chunk_sent += read_chunk_count;
+            if (flash_chunk_sent == flash_chunk_size) flash_chunk_size = 0;
+        }
         read_line_count = 0;
         if (read_final)
         {
@@ -577,6 +673,17 @@ bool reader_tools_poll(void)
     }
     if (reading)
     {
+        int cancel = usb_read_byte();
+        if (cancel == 0x1d || cancel == 0x03)
+        {
+            bool partial_line = read_line_count && read_line_sent;
+            reading = false;
+            read_line_count = read_line_sent = 0;
+            release_flash_interface();
+            if (partial_line) printf("\r\n");
+            printf("ERR cancelled\r\n> ");
+            return false;
+        }
         poll_read();
         return false;
     }

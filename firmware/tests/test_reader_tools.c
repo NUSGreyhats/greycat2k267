@@ -10,9 +10,9 @@ static void command(const char *text)
 }
 static void assert_released(void)
 {
-    assert(!spi_on && !reader_tools_status().armed);
-    const uint pins_to_check[] = {17, 14, 15, 12};
-    for (uint i = 0; i < 4; ++i)
+    assert(!reader_tools_status().armed);
+    const uint pins_to_check[] = {11, 12, 13, 14, 15, 16};
+    for (uint i = 0; i < 6; ++i)
         assert(pin_mode[pins_to_check[i]] == GPIO_IN);
 }
 int main(void)
@@ -101,21 +101,45 @@ int main(void)
     assert(strstr((char *)usb_output, "ERR ARM first"));
     command("READ 0x1000000 1"); command("READ 0 0"); command("READ 0 4294967296");
     assert_released();
-    command("ARM"); assert(spi_on && reader_tools_status().armed);
+    clear_output(); command("CLOCK 4999"); assert(strstr((char *)usb_output, "ERR CLOCK") && flash_half_period_us == 25u);
+    clear_output(); command("CLOCK 100001"); assert(strstr((char *)usb_output, "ERR CLOCK") && flash_half_period_us == 25u);
+    clear_output(); command("CLOCK fast"); assert(strstr((char *)usb_output, "ERR CLOCK") && flash_half_period_us == 25u);
+    clear_output(); command("CLOCK 100000"); assert(strstr((char *)usb_output, "OK CLOCK 100000") && flash_half_period_us == 5u);
+    clear_output(); command("CLOCK 20000"); assert(strstr((char *)usb_output, "OK CLOCK 20000") && flash_half_period_us == 25u);
+    fake_bus_active = true; clear_output(); command("ARM");
+    assert(strstr((char *)usb_output, "ERR bus active")); assert_released();
+    fake_bus_active = false; command("ARM"); assert(reader_tools_status().armed);
+    clear_output(); command("CLOCK 50000"); assert(strstr((char *)usb_output, "ERR CLOCK") && flash_half_period_us == 25u && reader_tools_status().armed);
+    assert(pin_mode[11] == GPIO_OUT && pin_mode[12] == GPIO_IN &&
+           pin_mode[13] == GPIO_OUT && pin_mode[14] == GPIO_OUT &&
+           pin_mode[15] == GPIO_OUT && pin_mode[16] == GPIO_OUT);
     good_id = false; clear_output(); command("READ 0 32");
     assert(!reader_tools_status().reading && strstr((char *)usb_output, "ERR need ARM"));
-    good_id = true; clear_output(); command("READ 0 65");
+    assert_released();
+    good_id = true; command("ARM"); clear_output();
+    unsigned ids_before = fake_id_reads;
+    command("READ 0 65");
+    assert(fake_id_reads - ids_before == 3);
     assert(reader_tools_status().reading);
     unsigned before_reads = spi_reads;
     usb_capacity = 0; reader_tools_poll(); assert(spi_reads == before_reads);
     usb_capacity = 64; // Match the Pico SDK's full-speed USB TX FIFO.
-    for (uint i = 0; i < 12 && reader_tools_status().reading; ++i) reader_tools_poll();
-    assert(!reader_tools_status().reading && spi_reads - before_reads == 3);
+    for (uint i = 0; i < 24 && reader_tools_status().reading; ++i) reader_tools_poll();
+    assert(!reader_tools_status().reading && spi_reads - before_reads == 4);
     assert(strstr((char *)usb_output, "BEGIN 00000000 65\r\n"));
     assert(strstr((char *)usb_output, "@00000040 40\r\n"));
     assert(strstr((char *)usb_output, "END 40C06FD8\r\n"));
 
-    command("READ 0 1024"); clear_output(); reader_tools_poll();
+    clear_output(); command("READ 0 64");
+    fake_unstable = true;
+    for (uint i = 0; i < 12 && reader_tools_status().reading; ++i) reader_tools_poll();
+    fake_unstable = false;
+    assert(!reader_tools_status().reading && strstr((char *)usb_output, "ERR unstable"));
+    assert_released();
+    command("ARM"); command("READ 0 1024"); clear_output(); reader_tools_poll();
+    feed_usb("\x1d", 1); reader_tools_poll();
+    assert(strstr((char *)usb_output, "ERR cancelled")); assert_released();
+    command("ARM"); command("READ 0 1024"); clear_output(); reader_tools_poll();
     reader_tools_leave(); assert_released();
     assert(strstr((char *)usb_output, "ERR cancelled") && !strstr((char *)usb_output, "END "));
     reader_tools_enter(READER_COMMAND); command("ARM"); command("READ 0 64");

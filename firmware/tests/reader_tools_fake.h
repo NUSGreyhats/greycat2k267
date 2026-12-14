@@ -24,13 +24,15 @@ enum { GPIO_IN, GPIO_OUT, GPIO_FUNC_SPI, GPIO_FUNC_UART };
 #define __dmb() ((void)0)
 typedef struct { uint32_t bit_rate; uint8_t stop_bits, parity, data_bits; } cdc_line_coding_t;
 static cdc_line_coding_t fake_coding = {115200, 0, 0, 8};
-static bool connected = true, pending_rx, writable = true, irq_on, spi_on;
+static bool connected = true, pending_rx, writable = true, irq_on;
 static bool pins[32];
 static int pin_mode[32];
 static uint64_t ticks;
-static unsigned spi_reads;
+static unsigned spi_reads, fake_id_reads;
 static uint32_t spi_address;
-static bool jedec_command, good_id = true;
+static bool good_id = true, fake_bus_active, fake_unstable;
+static uint8_t fake_command;
+static unsigned fake_transfer_count;
 static struct { uint32_t dr, rsr; } fake_uart;
 static unsigned char usb_input[8192], usb_output[65536], uart_output[8192];
 static size_t usb_input_len, usb_input_pos, usb_output_len, uart_output_len;
@@ -78,6 +80,12 @@ static void gpio_set_function(uint p, int f) { pin_mode[p] = f; }
 static void gpio_set_dir(uint p, int d) { pin_mode[p] = d; }
 static void gpio_put(uint p, bool v) { pins[p] = v; }
 static void gpio_disable_pulls(uint p) { (void)p; }
+static void gpio_pull_up(uint p) { (void)p; }
+static bool gpio_get(uint p)
+{
+    if (p == 13 && fake_bus_active) { pins[p] = !pins[p]; }
+    return pins[p];
+}
 static void busy_wait_us_32(uint us) { ticks += us; }
 static bool stdio_usb_connected(void) { return connected; }
 static void stdio_flush(void) {}
@@ -102,24 +110,27 @@ static uint tud_cdc_write(const void *data, uint n)
     return n;
 }
 static void tud_cdc_write_flush(void) {}
-static void spi_init(int s, uint baud) { (void)s; (void)baud; spi_on = true; }
-static void spi_deinit(int s) { (void)s; spi_on = false; }
-static void spi_set_format(int s, uint a, int b, int c, int d)
-{ (void)s; (void)a; (void)b; (void)c; (void)d; }
-static void spi_write_blocking(int s, const uint8_t *data, size_t n)
+static void fake_flash_select(bool on)
 {
-    (void)s;
-    jedec_command = data[0] == 0x9f;
-    if (n == 4 && data[0] == 3)
-    {
-        spi_address = (uint32_t)data[1] << 16 | (uint32_t)data[2] << 8 | data[3];
-        spi_reads++;
-    }
+    if (on) { fake_command = 0; fake_transfer_count = 0; }
 }
-static void spi_read_blocking(int s, uint8_t fill, uint8_t *out, size_t n)
+static uint8_t fake_flash_transfer(uint8_t data)
 {
-    (void)s; (void)fill;
-    const uint8_t id[] = {0xef, 0x40, 0x18};
-    for (size_t i = 0; i < n; ++i)
-        out[i] = jedec_command ? (good_id ? id[i % 3] : 0) : (uint8_t)(spi_address + i);
+    if (!fake_transfer_count++) { fake_command = data; spi_address = 0; if (data == 0x9f) ++fake_id_reads; return 0; }
+    if (fake_command == 0x9f)
+    {
+        const uint8_t id[] = {0xef, 0x40, 0x18};
+        return good_id ? id[(fake_transfer_count - 2) % 3] : 0;
+    }
+    if (fake_command == 0x03)
+    {
+        if (fake_transfer_count <= 4)
+        {
+            spi_address = (spi_address << 8) | data;
+            if (fake_transfer_count == 4) ++spi_reads;
+            return 0;
+        }
+        return (uint8_t)(spi_address++ + (fake_unstable ? spi_reads : 0));
+    }
+    return 0;
 }
