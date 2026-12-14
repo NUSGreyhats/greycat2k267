@@ -54,6 +54,9 @@ cs=Pin(5,Pin.IN); ck=Pin(8,Pin.IN); t=0; l=(cs.value(),ck.value())
 for i in range(5000):
     v=(cs.value(),ck.value())
     if v!=l: t+=1; l=v
+if t:
+    print("BUS ACTIVE", t)
+    raise RuntimeError("Target bus active; keep target in reset")
 cs=Pin(5,Pin.OUT,value=1); clk=Pin(8,Pin.OUT,value=0)
 # Exit quad continuous-read mode left by the target's XIP: IO0..IO3 high, 16 clocks.
 for n in (6,4,3,7): Pin(n,Pin.OUT,value=1)

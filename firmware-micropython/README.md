@@ -107,3 +107,37 @@ Notes:
 - **Weak I2C pull-ups.** Only the chip's internal pull-ups (about 50 kOhm) are on SDA/SCL, which is marginal at 300 kHz unless the OLED module has its own.
 - **Screen tearing in portrait.** In portrait mode, the main loop writes the framebuffer without a lock while the second core is sending it.
 - **Slow Pong.** The pixel-by-pixel rotation is slow in Python, so Pong probably runs slower than its 40 ms frame interval.
+
+## Pico 2 flash capture (GP11-GP16)
+
+`spi_dump_pico2.py` uses a Pico 2 running MicroPython as a read-only SPI reader.
+The target flash must be powered separately, share ground with the Pico, and its
+MCU must remain in reset until the reader has released its pins. Connect U6
+CS# pin 1 to GP13, DO/IO1 pin 2 to GP12, IO2 pin 3 to GP11, DI/IO0 pin 5 to
+GP14, CLK pin 6 to GP15, and IO3 pin 7 to GP16. Do not connect the power rails
+of separately powered boards.
+
+From the repository root, with `mpremote` installed and the target held in reset:
+
+```powershell
+python firmware-micropython/spi_dump_pico2.py COM26 firmware-micropython/captures/pico2-session --target-held-reset
+```
+
+Replace `COM26` with the Pico serial port and choose a new output directory.
+The script checks for bus activity and three matching `EF4018` IDs, reads and
+compares two 4 KiB probes, then reads two full 16 MiB captures. It requires
+consecutive matching reads for each chunk, checks CRC on the host and compares
+full SHA-256 hashes. The serial device must remain connected and the target must
+remain in reset; at 100 kHz the two passes take over an hour. A quiet bus is not
+proof that the target is in reset.
+
+If the first full pass completed but the second failed, fix the connection and
+use the resume tool. It preserves existing files, checks two new probes against
+the first pass, then captures and compares another full pass:
+
+```powershell
+python firmware-micropython/resume_pico2_dump.py COM26 firmware-micropython/captures/pico2-session --target-held-reset
+```
+
+The manifest is written only after both full hashes match. If an interrupted
+USB session prevents GPIO cleanup, reset the Pico before releasing target reset.
