@@ -7,14 +7,14 @@
   "picotool": "2.3.1",
   "files": {
     "greycat-target.uf2": {
-      "sha256": "f2b99858363c3727978508d501d1a8af6213bd9ecbad624ccc931dc479ffb3e5",
-      "bytes": 302080,
-      "application_bytes": 150732
+      "sha256": "4a57527a8f77988f3887db11ff46374fd5dc3c055a94e54d304f171a0a0ebc9b",
+      "bytes": 305152,
+      "application_bytes": 152252
     },
     "greycat-reader.uf2": {
-      "sha256": "a624bc6fd0b4029dc28649fc5cb63271e7157d29f3e81ea730e3b3994619b1fc",
-      "bytes": 73216,
-      "application_bytes": 36344
+      "sha256": "56ccb71c9c474efea136f1f2a62c546b7a1ec803ecac6e10edfc1c54f835e7e4",
+      "bytes": 76800,
+      "application_bytes": 38000
     }
   },
   "source_sha256": {
@@ -38,13 +38,13 @@
     "audio/audio.h": "9095b377463e27282ce0504a513e5b7850cd43055715eafd8b6028fb5c17e703",
     "audio/meow_samples.h": "0ca815b2b2f91fc5f70a2dddb424977fd380638fc57b7413acd75da2b8e6fb4f",
     "audio/wav_to_samples.py": "ed14207bc9a61e1daca3fdd189bfbcc59395c15a1af0432520093666e3acd259",
-    "host/greycat.py": "b9a69180e30912a06b02c5c17b512f21c4d3c7f66d6a444039cd4eccf6773cbb",
+    "host/greycat.py": "2328ff45daa22a71a6939e890f672186d136d90825c6d2cffb187b134be52747",
     "audio/speech.c": "1befeef6562994b0d4041cf796e25eb831a20e71943fa56d4e341a8448ff56a0",
     "audio/speech.h": "a5f5d975a8a8f8562a4934977ea0076628d3f86827b91245750ecc4d40d41ade",
     "audio/feedback.c": "040224a0f9de082a739c9ef2ffc1c822cc3ef661bd4a24e9cc69837f9837559d",
     "audio/feedback.h": "da58d261b12432442b4deb6cca931cf98cc7fce9c985d219e2c15c7c3ce4c813",
     "audio/third_party/rsynth.h": "4152ebef95ddbf51c631ce1cb226aefbe7f3072f9c9f38467d9a0b4c597107c9",
-    "reader_tools.c": "fb4e791efcf7e56817005af8f7fa463de7e8589abed4d15d71c1c997beb0de25",
+    "reader_tools.c": "e914984c43cb0219dd6282dab7b38f1206148627ade22c7242196f4067318ead",
     "reader_tools.h": "2e5dbcddb73190b00208af95f5ff06e9f2e7d022732332dea8de34a7e9698a76",
     "oled/menu_image.h": "4dc98e11b13d8dacf21af711dc3e8bd5e5c86f00b58d0ed88184d841647358dd",
     "oled/image_to_bitmap.py": "b4b360aea6c8810dff942d664a2e81447edc8d70ad30f354cc9e112479623aae",
@@ -54,6 +54,6 @@
     "name_store.c": "d003da5497437bd98c8ed6c09039df1acdf5f70677a0a6d39507a9412f5a153a",
     "name_store.h": "8b8fce73a43547cda24169cd1db92081ac5dce633c12c117bb71a6706f8923a7"
   },
-  "training_record_flash_offset": 93748,
-  "training_record_flash_offset_hex": "0x16e34"
+  "training_record_flash_offset": 95236,
+  "training_record_flash_offset_hex": "0x17404"
 }
